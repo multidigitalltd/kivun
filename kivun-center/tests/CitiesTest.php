@@ -330,6 +330,120 @@ final class CitiesTest extends TestCase {
 		$this->assertStringContainsString( "'class-kivun-cities',", $core );
 	}
 
+	// ── Reading back what was stored ─────────────────────────────────────────
+
+	/**
+	 * Spellings people wrote before the list, each read as its city.
+	 *
+	 * The first ones are from the live site's filter: "י ם", "י"ם" and
+	 * "יורשלים" were listed there as towns of their own.
+	 *
+	 * @return array<string,array{0:string,1:string}>
+	 */
+	public static function spellings(): array {
+		return array(
+			'י"ם'                  => array( 'י"ם', 'ירושלים' ),
+			'י״ם (gershayim)'      => array( 'י״ם', 'ירושלים' ),
+			'י ם'                  => array( 'י ם', 'ירושלים' ),
+			'two letters swapped'  => array( 'יורשלים', 'ירושלים' ),
+			'one letter added'     => array( 'ירושליים', 'ירושלים' ),
+			'one letter changed'   => array( 'טבריא', 'טבריה' ),
+			'trailing space'       => array( 'ירושלים ', 'ירושלים' ),
+			'English'              => array( 'Jerusalem', 'ירושלים' ),
+			'with a neighbourhood' => array( 'ירושלים - רמות', 'ירושלים' ),
+			'ב"ב'                  => array( 'ב"ב', 'בני ברק' ),
+			'hyphenated'           => array( 'בני-ברק', 'בני ברק' ),
+			'פ"ת'                  => array( 'פ"ת', 'פתח תקווה' ),
+			'תקוה with one ו'      => array( 'פתח תקוה', 'פתח תקווה' ),
+			'קריית'                => array( 'קריית יערים', 'קרית יערים' ),
+			'its other name'       => array( 'טלז סטון', 'קרית יערים' ),
+			'עלית'                 => array( 'מודיעין עלית', 'מודיעין עילית' ),
+			'its old name'         => array( 'קרית ספר', 'מודיעין עילית' ),
+			'ביתר alone'           => array( 'ביתר', 'ביתר עילית' ),
+			'מבשרת alone'          => array( 'מבשרת', 'מבשרת ציון' ),
+			'מע\' אדומים'          => array( "מע' אדומים", 'מעלה אדומים' ),
+			'גבע בנימין'           => array( 'גבע בנימין', 'אדם' ),
+			'every city as listed' => array( 'כוכב יעקב', 'כוכב יעקב' ),
+		);
+	}
+
+	/**
+	 * Each spelling is read as the city on the list.
+	 *
+	 * @dataProvider spellings
+	 * @param string $stored What was stored.
+	 * @param string $city   The city it stands for.
+	 * @return void
+	 */
+	public function test_a_spelling_is_read_as_its_city( string $stored, string $city ): void {
+		$this->assertSame( $city, Kivun_Cities::canonical( $stored ) );
+	}
+
+	/**
+	 * Every city on the list reads as itself.
+	 *
+	 * @return void
+	 */
+	public function test_every_city_reads_as_itself(): void {
+		foreach ( Kivun_Cities::all() as $city ) {
+			$this->assertSame( $city, Kivun_Cities::canonical( $city ) );
+		}
+	}
+
+	/**
+	 * Towns that are not on the list stay off it — including the ones one
+	 * letter from a short name, which is too little to be sure of.
+	 *
+	 * @return void
+	 */
+	public function test_other_towns_are_not_guessed_at(): void {
+		foreach ( array( 'יבנה', 'יבנאל', 'יד בנימין', 'יקנעם עילית', 'צפת', 'אחר', 'אדמית', 'אלעזר', 'אשדות יעקב', 'ים המלח', '', '   ' ) as $town ) {
+			$this->assertSame( '', Kivun_Cities::canonical( $town ), $town . ' was read as a city on the list' );
+		}
+	}
+
+	/**
+	 * The filter offers the forms' list and "אחר", whatever is stored.
+	 *
+	 * @return void
+	 */
+	public function test_the_filter_offers_the_list(): void {
+		$this->assertSame( array_merge( Kivun_Cities::all(), array( 'אחר' ) ), Kivun_Cities::filter_choices() );
+	}
+
+	/**
+	 * A city takes every spelling of it, "אחר" everything else, an empty
+	 * city nothing, and a value bookmarked from the old filter still itself.
+	 *
+	 * @return void
+	 */
+	public function test_a_choice_takes_its_spellings(): void {
+		$stored = array( 'ירושלים', 'י"ם', 'יורשלים', 'בני ברק', 'ב"ב', 'יבנה', 'אחר', 'צפת', '', ' ' );
+
+		$this->assertSame( array( 'ירושלים', 'י"ם', 'יורשלים' ), Kivun_Cities::matching( array( 'ירושלים' ), $stored ) );
+		$this->assertSame( array( 'ירושלים', 'י"ם', 'יורשלים', 'בני ברק', 'ב"ב' ), Kivun_Cities::matching( array( 'ירושלים', 'בני ברק' ), $stored ) );
+		$this->assertSame( array( 'יבנה', 'אחר', 'צפת' ), Kivun_Cities::matching( array( 'אחר' ), $stored ) );
+		$this->assertSame( array( 'יבנה' ), Kivun_Cities::matching( array( 'יבנה' ), $stored ) );
+		$this->assertSame( array(), Kivun_Cities::matching( array( 'חיפה' ), $stored ) );
+	}
+
+	/**
+	 * The console's filter is wired to both: it lists the choices, and turns
+	 * a choice into the stored values — an empty table, not the whole one,
+	 * when nothing falls under it.
+	 *
+	 * @return void
+	 */
+	public function test_the_console_filter_uses_them(): void {
+		$src = (string) file_get_contents( KIVUN_DIR . 'includes/class-kivun-content-creator.php' );
+
+		$this->assertStringContainsString( '$city_list = Kivun_Cities::filter_choices();', $src );
+		$this->assertStringContainsString( '$city_values   = Kivun_Cities::matching( $city_filter, $stored_cities );', $src );
+		$this->assertStringContainsString( "\$conds[] = '1 = 0';", $src );
+		$this->assertStringContainsString( '$wpdb->prepare( "r.city IN ( {$marks} )", $city_values )', $src );
+		$this->assertStringNotContainsString( '"r.city IN ( {$marks} )", $city_filter', $src, 'the raw choice is matched against the column again' );
+	}
+
 	/**
 	 * The form builder's preview draws the city as the list it now is.
 	 *

@@ -177,7 +177,7 @@ final class MultiFilterTest extends TestCase {
 	 */
 	public function test_the_in_clauses_are_built_from_placeholders(): void {
 		foreach ( array(
-			'includes/class-kivun-content-creator.php' => "array_fill( 0, count( \$city_filter ), '%s' )",
+			'includes/class-kivun-content-creator.php' => "array_fill( 0, count( \$city_values ), '%s' )",
 			'includes/class-kivun-export.php'          => "array_fill( 0, count( \$post_ids ), '%d' )",
 		) as $file => $expected ) {
 			$this->assertStringContainsString(

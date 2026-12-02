@@ -168,6 +168,223 @@ final class Kivun_Cities {
 		return '' !== $other ? $other : self::OTHER;
 	}
 
+	// ── Reading back what was stored ─────────────────────────────────────────
+	//
+	// Leads from before the list carry whatever the visitor typed: "י"ם",
+	// "יורשלים", "Jerusalem", "פ"ת". The stored value is left exactly as it
+	// was written — it is what the person said — and is read as a city on
+	// the list wherever the console groups leads by city.
+
+	/**
+	 * Other names and spellings of the cities on the list, as comparison
+	 * keys (see key()). A spelling that differs only in a letter, a space or
+	 * a mark is caught by key() and the one-letter tolerance instead.
+	 *
+	 * @return array<string,string> Key => the city as the list spells it.
+	 */
+	private static function aliases(): array {
+		return array(
+			// ירושלים.
+			'ים'            => 'ירושלים', // י"ם, י״ם, י ם.
+			'ירושלם'        => 'ירושלים',
+			'jerusalem'     => 'ירושלים',
+			'yerushalayim'  => 'ירושלים',
+			'jlm'           => 'ירושלים',
+			// קרית יערים, better known by its other name.
+			'טלזסטון'       => 'קרית יערים',
+			'telzstone'     => 'קרית יערים',
+			'kiryatyearim'  => 'קרית יערים',
+			'givatzeev'     => 'גבעת זאב',
+			'telzion'       => 'תל ציון',
+			'kochavyaakov'  => 'כוכב יעקב',
+			'מעאדומים'      => 'מעלה אדומים', // מע' אדומים.
+			'maaleadumim'   => 'מעלה אדומים',
+			'מבשרת'         => 'מבשרת ציון',
+			'mevaseret'     => 'מבשרת ציון',
+			'mevaseretzion' => 'מבשרת ציון',
+			// אדם is also called גבע בנימין.
+			'גבעבנימין'     => 'אדם',
+			'gevabinyamin'  => 'אדם',
+			'maaleamos'     => 'מעלה עמוס',
+			'בב'            => 'בני ברק', // ב"ב.
+			'bneibrak'      => 'בני ברק',
+			'bneybrak'      => 'בני ברק',
+			'elad'          => 'אלעד',
+			// קרית ספר was מודיעין עילית's name before it was renamed.
+			'קריתספר'       => 'מודיעין עילית',
+			'modiinillit'   => 'מודיעין עילית',
+			'kiryatsefer'   => 'מודיעין עילית',
+			'haifa'         => 'חיפה',
+			'afula'         => 'עפולה',
+			'פת'            => 'פתח תקווה', // פ"ת.
+			'petahtikva'    => 'פתח תקווה',
+			'petachtikva'   => 'פתח תקווה',
+			'ביתר'          => 'ביתר עילית',
+			'betar'         => 'ביתר עילית',
+			'beitar'        => 'ביתר עילית',
+			'betarillit'    => 'ביתר עילית',
+			'beitarillit'   => 'ביתר עילית',
+			'ashdod'        => 'אשדוד',
+			'tiberias'      => 'טבריה',
+			'tveria'        => 'טבריה',
+		);
+	}
+
+	/**
+	 * A value reduced to what tells one town from another: no case, no
+	 * quotes or geresh, no hyphens or spaces, and the spellings Hebrew allows
+	 * both ways (קרית/קריית, עלית/עילית, תקוה/תקווה) made one.
+	 *
+	 * @param string $value A city as somebody wrote it.
+	 * @param bool   $spaced Keep single spaces between words.
+	 * @return string
+	 */
+	private static function key( string $value, bool $spaced = false ): string {
+		$v = mb_strtolower( trim( $value ) );
+		$v = str_replace( array( '"', "'", '״', '׳', '`', '’', '‘', '“', '”', '.', ',', '(', ')' ), ' ', $v );
+		$v = str_replace( array( '-', '־', '–', '—', '_', '/', '\\' ), ' ', $v );
+		$v = str_replace( array( 'קריית', 'עלית', 'תקוה' ), array( 'קרית', 'עילית', 'תקווה' ), $v );
+		$v = trim( (string) preg_replace( '/\s+/u', ' ', $v ) );
+		return $spaced ? $v : str_replace( ' ', '', $v );
+	}
+
+	/**
+	 * Whether two keys are one slip of the hand apart at most: a letter
+	 * added, left out or changed, or two neighbours swapped — "יורשלים" for
+	 * "ירושלים" is the last of these.
+	 *
+	 * @param string $a A key.
+	 * @param string $b Another.
+	 * @return bool
+	 */
+	private static function one_apart( string $a, string $b ): bool {
+		$x = mb_str_split( $a );
+		$y = mb_str_split( $b );
+		if ( count( $x ) < count( $y ) ) {
+			list( $x, $y ) = array( $y, $x );
+		}
+		$n = count( $x );
+		$m = count( $y );
+		if ( $n - $m > 1 ) {
+			return false;
+		}
+
+		$i = 0;
+		while ( $i < $m && $x[ $i ] === $y[ $i ] ) {
+			++$i;
+		}
+		if ( $i === $m ) {
+			return true;
+		}
+
+		if ( $n > $m ) {
+			// The longer one has a letter the other has not.
+			return array_slice( $x, $i + 1 ) === array_slice( $y, $i );
+		}
+		if ( array_slice( $x, $i + 1 ) === array_slice( $y, $i + 1 ) ) {
+			return true;
+		}
+		return $i + 1 < $n
+			&& $x[ $i ] === $y[ $i + 1 ]
+			&& $x[ $i + 1 ] === $y[ $i ]
+			&& array_slice( $x, $i + 2 ) === array_slice( $y, $i + 2 );
+	}
+
+	/**
+	 * The city on the list a stored value stands for, however it was spelled.
+	 *
+	 * Matched in this order: the name itself, an alias (י"ם, פ"ת, טלז סטון),
+	 * the name followed by more words ("ירושלים - רמות"), and a name of five
+	 * letters or more with one slip in it ("יורשלים", two letters swapped).
+	 * Shorter names are not guessed at: one letter is too much of "אדם" or
+	 * "אלעד" to be sure.
+	 *
+	 * @param string $value A city as stored.
+	 * @return string The city as the list spells it, or '' when it is none of them.
+	 */
+	public static function canonical( string $value ): string {
+		$key = self::key( $value );
+		if ( '' === $key ) {
+			return '';
+		}
+
+		$by_key = array();
+		foreach ( self::all() as $city ) {
+			$by_key[ self::key( $city ) ] = $city;
+		}
+
+		if ( isset( $by_key[ $key ] ) ) {
+			return $by_key[ $key ];
+		}
+
+		$aliases = self::aliases();
+		if ( isset( $aliases[ $key ] ) && in_array( $aliases[ $key ], self::all(), true ) ) {
+			return $aliases[ $key ];
+		}
+
+		$spaced = self::key( $value, true );
+		foreach ( self::all() as $city ) {
+			if ( 0 === strpos( $spaced, self::key( $city, true ) . ' ' ) ) {
+				return $city;
+			}
+		}
+
+		if ( mb_strlen( $key ) >= 5 ) {
+			foreach ( $by_key as $city_key => $city ) {
+				if ( mb_strlen( $city_key ) >= 5 && self::one_apart( $key, $city_key ) ) {
+					return $city;
+				}
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * The choices of the console's city filter: the list, then "אחר".
+	 *
+	 * The same every time, and the same as the forms — not the values that
+	 * happen to be stored, which held every spelling anybody ever typed.
+	 *
+	 * @return array<int,string>
+	 */
+	public static function filter_choices(): array {
+		$choices   = self::all();
+		$choices[] = self::OTHER;
+		return $choices;
+	}
+
+	/**
+	 * The stored values that fall under the cities chosen in the filter.
+	 *
+	 * A city on the list takes every spelling of it; "אחר" takes everything
+	 * that is no city on the list, the word "אחר" among it. A chosen value
+	 * that is neither — a filtered view bookmarked when the filter listed raw
+	 * values — still finds that value as written.
+	 *
+	 * @param array<int,string> $chosen The filter's choices.
+	 * @param array<int,string> $stored The distinct values in the city column.
+	 * @return array<int,string> Values to match the column against; empty
+	 *                           when nothing stored falls under them.
+	 */
+	public static function matching( array $chosen, array $stored ): array {
+		$want = array_flip( array_map( 'strval', $chosen ) );
+		$out  = array();
+
+		foreach ( $stored as $raw ) {
+			$raw = (string) $raw;
+			if ( '' === trim( $raw ) ) {
+				continue;
+			}
+			$city = self::canonical( $raw );
+			if ( isset( $want[ '' !== $city ? $city : self::OTHER ] ) || isset( $want[ $raw ] ) ) {
+				$out[] = $raw;
+			}
+		}
+
+		return $out;
+	}
+
 	/**
 	 * The list and the free text box beside it, for a form to place under its
 	 * own label.
