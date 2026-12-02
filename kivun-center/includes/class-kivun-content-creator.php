@@ -6418,12 +6418,26 @@ class Kivun_Content_Creator {
 			$conds[] = '( ' . implode( ' OR ', $gender_parts ) . ' )';
 		}
 		if ( $city_filter ) {
-			// Built with one placeholder per value rather than by pasting the
-			// list in: these are names somebody typed into a form once, and a
-			// town with an apostrophe in it is not a reason to trust them.
-			$marks = implode( ', ', array_fill( 0, count( $city_filter ), '%s' ) );
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $marks is one placeholder per value, built from the count.
-			$conds[] = $wpdb->prepare( "r.city IN ( {$marks} )", $city_filter );
+			// The filter offers the forms' list, and a city on it takes every
+			// way it was ever written — the leads from before the list carry
+			// "י"ם", "יורשלים", "פ"ת". So the choice is turned into the stored
+			// values that fall under it, and the column is matched to those.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$stored_cities = (array) $wpdb->get_col( "SELECT DISTINCT city FROM {$wpdb->prefix}kivun_registrations WHERE TRIM( city ) <> ''" );
+			$city_values   = Kivun_Cities::matching( $city_filter, $stored_cities );
+			if ( ! $city_values ) {
+				// Nothing stored falls under the choice: an empty table, not
+				// the whole one.
+				$conds[] = '1 = 0';
+			} else {
+				// Built with one placeholder per value rather than by pasting
+				// the list in: these are names somebody typed into a form
+				// once, and a town with an apostrophe in it is not a reason
+				// to trust them.
+				$marks = implode( ', ', array_fill( 0, count( $city_values ), '%s' ) );
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $marks is one placeholder per value, built from the count.
+				$conds[] = $wpdb->prepare( "r.city IN ( {$marks} )", $city_values );
+			}
 		}
 		if ( '' !== $search ) {
 			$like = '%' . $wpdb->esc_like( $search ) . '%';
@@ -6480,15 +6494,10 @@ class Kivun_Content_Creator {
 			$selected_content[] = (int) ( $content_list['rep'][ $chosen_content ] ?? $chosen_content );
 		}
 
-		// Only the settlements that actually occur, so the list is short and
-		// nothing in it returns an empty table. Not filtered by the other
-		// choices on purpose: a list that shrinks as you use it hides the
-		// option you were reaching for.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$city_list = $wpdb->get_col(
-			"SELECT DISTINCT city FROM {$wpdb->prefix}kivun_registrations
-			 WHERE TRIM( city ) <> '' ORDER BY city ASC"
-		);
+		// The forms' own list, then "אחר" — not every value ever stored,
+		// which listed each spelling anybody had typed (י"ם, יורשלים, …) as
+		// a town of its own. Every spelling is found under its city above.
+		$city_list = Kivun_Cities::filter_choices();
 
 		$can_delete_rows = current_user_can( 'manage_options' );
 		$show_source     = self::can_see_lead_source();
