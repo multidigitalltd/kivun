@@ -226,6 +226,33 @@
 		if (select) { cityOther(select, true); }
 	});
 
+	// ── Leads filter: "אחר" opens the towns filed under it ──────────────────────
+	//
+	// The towns themselves come from the server, every one a lead wrote that is
+	// not on the list. Unticking "אחר" closes the list and clears what was
+	// chosen in it: towns left chosen out of sight would go on narrowing the
+	// table, and nothing on screen would say why.
+	document.addEventListener('change', function (e) {
+		var city = e.target;
+		if (!city.matches || !city.matches('select[data-city-other-value]')) { return; }
+
+		var form = city.closest('form');
+		var box = form && form.querySelector('[data-city-other]');
+		if (!box) { return; }
+
+		var other = city.getAttribute('data-city-other-value');
+		var on = [].some.call(city.options, function (o) { return o.selected && o.value === other; });
+		box.hidden = !on;
+
+		if (!on) {
+			var towns = box.querySelector('select');
+			if (towns && [].some.call(towns.options, function (o) { return o.selected; })) {
+				[].forEach.call(towns.options, function (o) { o.selected = false; });
+				towns.dispatchEvent(new Event('change', { bubbles: true }));
+			}
+		}
+	});
+
 	// A browser that refills the form on going back or reloading sets the
 	// list's value without a change event, which would leave "אחר" chosen
 	// with nowhere to type. pageshow comes after that refill, on every load.

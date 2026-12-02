@@ -438,10 +438,124 @@ final class CitiesTest extends TestCase {
 		$src = (string) file_get_contents( KIVUN_DIR . 'includes/class-kivun-content-creator.php' );
 
 		$this->assertStringContainsString( '$city_list = Kivun_Cities::filter_choices();', $src );
-		$this->assertStringContainsString( '$city_values   = Kivun_Cities::matching( $city_filter, $stored_cities );', $src );
+		$this->assertStringContainsString( '$city_values = Kivun_Cities::matching( $city_filter, array_map( \'strval\', array_keys( $stored_cities ) ), $city_other_filter );', $src );
 		$this->assertStringContainsString( "\$conds[] = '1 = 0';", $src );
 		$this->assertStringContainsString( '$wpdb->prepare( "r.city IN ( {$marks} )", $city_values )', $src );
 		$this->assertStringNotContainsString( '"r.city IN ( {$marks} )", $city_filter', $src, 'the raw choice is matched against the column again' );
+	}
+
+	// ── The towns under "אחר" ────────────────────────────────────────────────
+
+	/**
+	 * What the column holds, with how many leads carry each value.
+	 *
+	 * @return array<string,int>
+	 */
+	private function stored(): array {
+		return array(
+			'ירושלים'     => 9,
+			'י"ם'         => 2,
+			'יבנה'        => 3,
+			'יבנה '       => 1,
+			'יבנה.'       => 1,
+			'יקנעם עילית' => 1,
+			'רמת גן'      => 2,
+			'אחר'         => 4,
+			'צפת'         => 1,
+		);
+	}
+
+	/**
+	 * The list under "אחר": each town off the list once, in every spelling
+	 * that differs only in marks, named the way most leads wrote it, with
+	 * how many there are; the leads that wrote no town last.
+	 *
+	 * @return void
+	 */
+	public function test_the_towns_under_other_are_listed_once_each(): void {
+		$choices = Kivun_Cities::other_choices( $this->stored() );
+
+		$this->assertSame(
+			array( 'יבנה', 'יקנעם עילית', 'צפת', 'רמת גן', 'אחר' ),
+			array_column( $choices, 'value' )
+		);
+		$this->assertSame( array( 5, 1, 1, 2, 4 ), array_column( $choices, 'count' ) );
+		$this->assertSame( 'בלי שם עיר', end( $choices )['label'] );
+		$this->assertNotContains( 'ירושלים', array_column( $choices, 'value' ), 'a city on the list is not filed under אחר' );
+		$this->assertNotContains( 'י"ם', array_column( $choices, 'value' ), 'a spelling of a city on the list is not filed under אחר' );
+	}
+
+	/**
+	 * A town chosen under "אחר" is shown chosen, in any spelling of it.
+	 *
+	 * @return void
+	 */
+	public function test_a_chosen_town_is_shown_chosen(): void {
+		$on = array_column( Kivun_Cities::other_choices( $this->stored(), array( 'יבנה.' ) ), 'on', 'value' );
+
+		$this->assertTrue( $on['יבנה'] );
+		$this->assertFalse( $on['צפת'] );
+	}
+
+	/**
+	 * "אחר" alone is every town off the list; with towns chosen under it,
+	 * those towns alone — each in every spelling.
+	 *
+	 * @return void
+	 */
+	public function test_towns_under_other_narrow_it(): void {
+		$stored = array_keys( $this->stored() );
+
+		$this->assertSame( array( 'יבנה', 'יבנה ', 'יבנה.', 'יקנעם עילית', 'רמת גן', 'אחר', 'צפת' ), Kivun_Cities::matching( array( 'אחר' ), $stored ) );
+		$this->assertSame( array( 'יבנה', 'יבנה ', 'יבנה.', 'צפת' ), Kivun_Cities::matching( array( 'אחר' ), $stored, array( 'יבנה', 'צפת' ) ) );
+		$this->assertSame( array( 'ירושלים', 'י"ם', 'רמת גן' ), Kivun_Cities::matching( array( 'ירושלים', 'אחר' ), $stored, array( 'רמת גן' ) ) );
+	}
+
+	/**
+	 * Under "אחר", the word itself is the leads that wrote no town — not all
+	 * of "אחר" again.
+	 *
+	 * @return void
+	 */
+	public function test_no_town_is_a_choice_of_its_own(): void {
+		$this->assertSame( array( 'אחר' ), Kivun_Cities::matching( array( 'אחר' ), array_keys( $this->stored() ), array( 'אחר' ) ) );
+	}
+
+	/**
+	 * A bookmark from the old filter is put where it belongs now: a spelling
+	 * of a city under that city, a town off the list under "אחר" — so the
+	 * form shows what the table is narrowed to, and keeps it when the next
+	 * filter is applied.
+	 *
+	 * @return void
+	 */
+	public function test_an_old_bookmark_is_shown_where_it_belongs(): void {
+		$this->assertSame(
+			array(
+				'cities' => array( 'ירושלים' ),
+				'other'  => true,
+				'others' => array( 'יבנה' ),
+			),
+			Kivun_Cities::filter_state( array( 'י"ם', 'יבנה' ) )
+		);
+		$this->assertSame( array( 'ירושלים', 'י"ם', 'יבנה', 'יבנה ', 'יבנה.' ), Kivun_Cities::matching( array( 'י"ם', 'יבנה' ), array_keys( $this->stored() ) ) );
+	}
+
+	/**
+	 * The console opens the list under "אחר", keeps it across pages, and
+	 * shows the state rather than the raw query.
+	 *
+	 * @return void
+	 */
+	public function test_the_console_opens_the_towns_under_other(): void {
+		$src = (string) file_get_contents( KIVUN_DIR . 'includes/class-kivun-content-creator.php' );
+		$js  = (string) file_get_contents( KIVUN_DIR . 'assets/js/frontend.js' );
+
+		$this->assertStringContainsString( 'name="kivun_lcity_other[]"', $src );
+		$this->assertStringContainsString( "\$base_args['kivun_lcity_other'] = \$city_other_filter;", $src );
+		$this->assertStringContainsString( "data-city-other <?php echo \$city_state['other'] ? '' : 'hidden'; ?>", $src );
+		$this->assertStringContainsString( "Kivun_Cities::OTHER === \$kivun_city ? \$city_state['other']", $src );
+		$this->assertStringContainsString( "select[data-city-other-value]", $js );
 	}
 
 	/**

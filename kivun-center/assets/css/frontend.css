@@ -6530,6 +6530,8 @@ body.kivun-ty-open { overflow: hidden; }
 	gap: 10px;
 }
 .kivun-cc-console .kivun-leads .kivun-leads-pick { position: relative; min-width: 0; }
+/* The towns under "אחר" stay out of the grid until "אחר" is chosen. */
+.kivun-cc-console .kivun-leads .kivun-leads-pick[hidden] { display: none !important; }
 .kivun-cc-console .kivun-leads .kivun-pick { width: 100%; }
 .kivun-cc-console .kivun-leads .kivun-leads-pick > .kivun-pick-src { width: 100%; }
 /* A pill, 46 tall, the chevron 14 in from the left. */
