@@ -215,6 +215,14 @@
 
 		input.value = chosenLabel();
 
+		// A choice made from outside — another filter clearing this one —
+		// is shown in the closed box too, or it would go on naming towns
+		// that are no longer chosen. While the list is open the box belongs
+		// to whoever is typing in it, and the list redraws on its own.
+		select.addEventListener('change', function () {
+			if (list.hidden) { input.value = chosenLabel(); }
+		});
+
 		// Selected on focus so that typing replaces the labels sitting in the
 		// box rather than being appended to them.
 		input.addEventListener('focus', function () { input.select(); open(); });

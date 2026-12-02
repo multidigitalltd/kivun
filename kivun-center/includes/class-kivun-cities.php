@@ -355,33 +355,166 @@ final class Kivun_Cities {
 	}
 
 	/**
-	 * The stored values that fall under the cities chosen in the filter.
+	 * What the console's city filter was set to, read one way everywhere.
 	 *
-	 * A city on the list takes every spelling of it; "אחר" takes everything
-	 * that is no city on the list, the word "אחר" among it. A chosen value
-	 * that is neither — a filtered view bookmarked when the filter listed raw
-	 * values — still finds that value as written.
+	 * Two fields: the list itself (`kivun_lcity[]`: the cities and "אחר") and,
+	 * once "אחר" is chosen, the towns filed under it (`kivun_lcity_other[]`).
+	 * A value in the first that is neither — a view bookmarked when the filter
+	 * listed whatever was stored — is put where it belongs now: under its
+	 * city when it is a spelling of one ("י"ם"), under "אחר" when it is not
+	 * ("יבנה"), so the bookmark both keeps narrowing and shows what it is
+	 * narrowing to.
 	 *
-	 * @param array<int,string> $chosen The filter's choices.
+	 * @param array<int,string> $chosen The list's choices.
+	 * @param array<int,string> $others The towns chosen under "אחר".
+	 * @return array{cities:array<int,string>,other:bool,others:array<int,string>}
+	 */
+	public static function filter_state( array $chosen, array $others = array() ): array {
+		$cities = array();
+		$under  = array();
+		$other  = false;
+
+		// Read apart: in the list "אחר" is the choice of everything off it,
+		// while under it the same word is the leads that chose "אחר" and
+		// wrote no town — one entry among the others.
+		foreach ( array( $chosen, $others ) as $field => $values ) {
+			foreach ( $values as $value ) {
+				$value = trim( (string) $value );
+				if ( '' === $value ) {
+					continue;
+				}
+				if ( 0 === $field && self::OTHER === $value ) {
+					$other = true;
+					continue;
+				}
+				$city = in_array( $value, self::all(), true ) ? $value : self::canonical( $value );
+				if ( '' !== $city ) {
+					$cities[] = $city;
+					continue;
+				}
+				// A town off the list: chosen under "אחר", so "אחר" is chosen.
+				$other   = true;
+				$under[] = $value;
+			}
+		}
+
+		return array(
+			'cities' => array_values( array_unique( $cities ) ),
+			'other'  => $other,
+			'others' => array_values( array_unique( $under ) ),
+		);
+	}
+
+	/**
+	 * The stored values that fall under what the filter was set to.
+	 *
+	 * A city on the list takes every spelling of it. "אחר" takes everything
+	 * that is no city on the list — the word "אחר" among it — or, when towns
+	 * were chosen under it, those towns alone, each in every spelling that
+	 * differs only in spaces, marks or case.
+	 *
+	 * @param array<int,string> $chosen The list's choices (`kivun_lcity[]`).
 	 * @param array<int,string> $stored The distinct values in the city column.
+	 * @param array<int,string> $others The towns chosen under "אחר" (`kivun_lcity_other[]`).
 	 * @return array<int,string> Values to match the column against; empty
 	 *                           when nothing stored falls under them.
 	 */
-	public static function matching( array $chosen, array $stored ): array {
-		$want = array_flip( array_map( 'strval', $chosen ) );
-		$out  = array();
+	public static function matching( array $chosen, array $stored, array $others = array() ): array {
+		$state  = self::filter_state( $chosen, $others );
+		$cities = array_flip( $state['cities'] );
+		$under  = array();
+		foreach ( $state['others'] as $town ) {
+			$under[ self::key( $town ) ] = true;
+		}
 
+		$out = array();
 		foreach ( $stored as $raw ) {
 			$raw = (string) $raw;
 			if ( '' === trim( $raw ) ) {
 				continue;
 			}
 			$city = self::canonical( $raw );
-			if ( isset( $want[ '' !== $city ? $city : self::OTHER ] ) || isset( $want[ $raw ] ) ) {
+			if ( '' !== $city ) {
+				if ( isset( $cities[ $city ] ) ) {
+					$out[] = $raw;
+				}
+				continue;
+			}
+			if ( $state['other'] && ( ! $under || isset( $under[ self::key( $raw ) ] ) ) ) {
 				$out[] = $raw;
 			}
 		}
 
+		return $out;
+	}
+
+	/**
+	 * The towns filed under "אחר", for the list that opens beneath it.
+	 *
+	 * Every stored value that is no city on the list, one entry per town:
+	 * spellings that differ only in spaces, marks or case are one entry,
+	 * named the way most leads wrote it. Leads that chose "אחר" and wrote no
+	 * town are one entry of their own, last.
+	 *
+	 * @param array<string,int> $stored   The city column's values and how many leads carry each.
+	 * @param array<int,string> $selected The towns chosen under "אחר" (filter_state()['others']),
+	 *                                    matched in any spelling of them.
+	 * @return array<int,array{value:string,label:string,count:int,on:bool}> In alphabetical order.
+	 */
+	public static function other_choices( array $stored, array $selected = array() ): array {
+		$chosen = array();
+		foreach ( $selected as $town ) {
+			$chosen[ self::key( (string) $town ) ] = true;
+		}
+
+		$groups = array();
+		foreach ( $stored as $raw => $count ) {
+			$raw = trim( (string) $raw );
+			if ( '' === $raw || '' !== self::canonical( $raw ) ) {
+				continue;
+			}
+			$key = self::key( $raw );
+			if ( ! isset( $groups[ $key ] ) ) {
+				$groups[ $key ] = array(
+					'spellings' => array(),
+					'count'     => 0,
+				);
+			}
+			$groups[ $key ]['spellings'][ $raw ] = ( $groups[ $key ]['spellings'][ $raw ] ?? 0 ) + (int) $count;
+			$groups[ $key ]['count']            += (int) $count;
+		}
+
+		$out     = array();
+		$no_town = null;
+		foreach ( $groups as $key => $group ) {
+			arsort( $group['spellings'] );
+			$name = (string) array_key_first( $group['spellings'] );
+			if ( self::key( self::OTHER ) === $key ) {
+				$no_town = array(
+					'value' => self::OTHER,
+					'label' => __( 'בלי שם עיר', 'kivun' ),
+					'count' => $group['count'],
+					'on'    => isset( $chosen[ $key ] ),
+				);
+				continue;
+			}
+			$out[] = array(
+				'value' => $name,
+				'label' => $name,
+				'count' => $group['count'],
+				'on'    => isset( $chosen[ $key ] ),
+			);
+		}
+
+		usort(
+			$out,
+			static function ( array $a, array $b ): int {
+				return strcmp( $a['label'], $b['label'] );
+			}
+		);
+		if ( $no_town ) {
+			$out[] = $no_town;
+		}
 		return $out;
 	}
 

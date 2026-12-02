@@ -568,6 +568,7 @@ final class ConsoleContractTest extends TestCase {
 			'kivun_lstatus[]' => 'the lead status',
 			'kivun_lgender[]' => 'gender',
 			'kivun_lcity[]'   => 'city',
+			'kivun_lcity_other[]' => 'the towns chosen under "אחר"',
 			'kivun_lfrom'     => 'the start of the date range',
 			'kivun_lto'       => 'the end of the date range',
 			'kivun_ls'        => 'the free-text search',

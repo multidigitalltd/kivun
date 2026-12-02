@@ -6348,11 +6348,13 @@ class Kivun_Content_Creator {
 		$gender_filter = self::filter_values( wp_unslash( $_GET['kivun_lgender'] ?? array() ) );
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized per value in filter_values().
 		$city_filter = self::filter_values( wp_unslash( $_GET['kivun_lcity'] ?? array() ) );
-		$search      = isset( $_GET['kivun_ls'] ) ? sanitize_text_field( wp_unslash( $_GET['kivun_ls'] ) ) : '';
-		$per_page    = isset( $_GET['kivun_lpp'] ) ? absint( wp_unslash( $_GET['kivun_lpp'] ) ) : 25;
-		$paged       = isset( $_GET['kivun_lpaged'] ) ? max( 1, absint( wp_unslash( $_GET['kivun_lpaged'] ) ) ) : 1;
-		$date_from   = isset( $_GET['kivun_lfrom'] ) ? sanitize_text_field( wp_unslash( $_GET['kivun_lfrom'] ) ) : '';
-		$date_to     = isset( $_GET['kivun_lto'] ) ? sanitize_text_field( wp_unslash( $_GET['kivun_lto'] ) ) : '';
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized per value in filter_values().
+		$city_other_filter = self::filter_values( wp_unslash( $_GET['kivun_lcity_other'] ?? array() ) );
+		$search            = isset( $_GET['kivun_ls'] ) ? sanitize_text_field( wp_unslash( $_GET['kivun_ls'] ) ) : '';
+		$per_page          = isset( $_GET['kivun_lpp'] ) ? absint( wp_unslash( $_GET['kivun_lpp'] ) ) : 25;
+		$paged             = isset( $_GET['kivun_lpaged'] ) ? max( 1, absint( wp_unslash( $_GET['kivun_lpaged'] ) ) ) : 1;
+		$date_from         = isset( $_GET['kivun_lfrom'] ) ? sanitize_text_field( wp_unslash( $_GET['kivun_lfrom'] ) ) : '';
+		$date_to           = isset( $_GET['kivun_lto'] ) ? sanitize_text_field( wp_unslash( $_GET['kivun_lto'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 
 		$date_from = self::valid_date( $date_from );
@@ -6417,14 +6419,23 @@ class Kivun_Content_Creator {
 		if ( $gender_parts ) {
 			$conds[] = '( ' . implode( ' OR ', $gender_parts ) . ' )';
 		}
-		if ( $city_filter ) {
+		// Every value in the city column, with how many leads carry it: read
+		// for the filter below, and for the towns listed under "אחר".
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$stored_rows   = (array) $wpdb->get_results( "SELECT city, COUNT(*) AS n FROM {$wpdb->prefix}kivun_registrations WHERE TRIM( city ) <> '' AND type <> 'holland' GROUP BY city" );
+		$stored_cities = array();
+		foreach ( $stored_rows as $stored_row ) {
+			$stored_cities[ (string) $stored_row->city ] = (int) $stored_row->n;
+		}
+		$city_state = Kivun_Cities::filter_state( $city_filter, $city_other_filter );
+
+		if ( $city_filter || $city_other_filter ) {
 			// The filter offers the forms' list, and a city on it takes every
 			// way it was ever written — the leads from before the list carry
-			// "י"ם", "יורשלים", "פ"ת". So the choice is turned into the stored
-			// values that fall under it, and the column is matched to those.
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$stored_cities = (array) $wpdb->get_col( "SELECT DISTINCT city FROM {$wpdb->prefix}kivun_registrations WHERE TRIM( city ) <> ''" );
-			$city_values   = Kivun_Cities::matching( $city_filter, $stored_cities );
+			// "י"ם", "יורשלים", "פ"ת". "אחר" takes the rest, or only the towns
+			// chosen under it. So the choice is turned into the stored values
+			// that fall under it, and the column is matched to those.
+			$city_values = Kivun_Cities::matching( $city_filter, array_map( 'strval', array_keys( $stored_cities ) ), $city_other_filter );
 			if ( ! $city_values ) {
 				// Nothing stored falls under the choice: an empty table, not
 				// the whole one.
@@ -6498,6 +6509,8 @@ class Kivun_Content_Creator {
 		// which listed each spelling anybody had typed (י"ם, יורשלים, …) as
 		// a town of its own. Every spelling is found under its city above.
 		$city_list = Kivun_Cities::filter_choices();
+		// The towns filed under "אחר", for the list that opens beneath it.
+		$city_others = Kivun_Cities::other_choices( $stored_cities, $city_state['others'] );
 
 		$can_delete_rows = current_user_can( 'manage_options' );
 		$show_source     = self::can_see_lead_source();
@@ -6520,6 +6533,9 @@ class Kivun_Content_Creator {
 		}
 		if ( $city_filter ) {
 			$base_args['kivun_lcity'] = $city_filter;
+		}
+		if ( $city_other_filter ) {
+			$base_args['kivun_lcity_other'] = $city_other_filter;
 		}
 		if ( '' !== $search ) {
 			$base_args['kivun_ls'] = $search;
@@ -6577,7 +6593,7 @@ class Kivun_Content_Creator {
 			$lead_min     += $lead_col[1];
 		}
 
-		$filtered = $content_filter || $type_filter || $status_filter || $gender_filter || $city_filter || '' !== $search || '' !== $date_from || '' !== $date_to;
+		$filtered = $content_filter || $type_filter || $status_filter || $gender_filter || $city_filter || $city_other_filter || '' !== $search || '' !== $date_from || '' !== $date_to;
 		?>
 		<div class="kivun-cc-front kivun-leads">
 			<div class="kivun-leads-head">
@@ -6738,9 +6754,31 @@ class Kivun_Content_Creator {
 					<?php if ( $city_list ) : ?>
 						<div class="kivun-leads-pick">
 							<label class="kivun-sr-only" for="kivun-lf-city"><?php esc_html_e( 'סינון לפי עיר', 'kivun' ); ?></label>
-							<select id="kivun-lf-city" name="kivun_lcity[]" multiple class="kivun-pick-src" data-pick-label="סינון לפי עיר" data-pick-empty="<?php esc_attr_e( 'אין התאמה', 'kivun' ); ?>" data-pick-all="<?php esc_attr_e( 'כל הערים', 'kivun' ); ?>">
+							<select id="kivun-lf-city" name="kivun_lcity[]" multiple class="kivun-pick-src" data-pick-label="סינון לפי עיר" data-pick-empty="<?php esc_attr_e( 'אין התאמה', 'kivun' ); ?>" data-pick-all="<?php esc_attr_e( 'כל הערים', 'kivun' ); ?>" data-city-other-value="<?php echo esc_attr( Kivun_Cities::OTHER ); ?>">
 								<?php foreach ( $city_list as $kivun_city ) : ?>
-									<option value="<?php echo esc_attr( $kivun_city ); ?>" <?php echo in_array( (string) $kivun_city, $city_filter, true ) ? 'selected' : ''; ?>><?php echo esc_html( $kivun_city ); ?></option>
+									<?php
+									// Read through the state, not the raw query: a bookmark that
+									// named "י"ם" shows ירושלים ticked, and one that named "יבנה"
+									// shows "אחר" ticked with יבנה chosen beneath it.
+									$kivun_city_on = Kivun_Cities::OTHER === $kivun_city ? $city_state['other'] : in_array( (string) $kivun_city, $city_state['cities'], true );
+									?>
+									<option value="<?php echo esc_attr( $kivun_city ); ?>" <?php echo $kivun_city_on ? 'selected' : ''; ?>><?php echo esc_html( $kivun_city ); ?></option>
+								<?php endforeach; ?>
+							</select>
+						</div>
+					<?php endif; ?>
+					<?php
+					// The towns filed under "אחר", opened by choosing it: every
+					// town a lead wrote that is not on the list, once each, so
+					// "אחר" can be narrowed to the ones being looked for. Left
+					// empty, it is all of them.
+					?>
+					<?php if ( $city_others ) : ?>
+						<div class="kivun-leads-pick kivun-leads-pick--city-other" data-city-other <?php echo $city_state['other'] ? '' : 'hidden'; ?>>
+							<label class="kivun-sr-only" for="kivun-lf-city-other"><?php esc_html_e( 'ערים תחת „אחר"', 'kivun' ); ?></label>
+							<select id="kivun-lf-city-other" name="kivun_lcity_other[]" multiple class="kivun-pick-src" data-pick-label="<?php esc_attr_e( 'ערים תחת „אחר"', 'kivun' ); ?>" data-pick-empty="<?php esc_attr_e( 'אין התאמה', 'kivun' ); ?>" data-pick-all="<?php esc_attr_e( 'כל הערים תחת „אחר"', 'kivun' ); ?>">
+								<?php foreach ( $city_others as $kivun_town ) : ?>
+									<option value="<?php echo esc_attr( $kivun_town['value'] ); ?>" <?php echo $kivun_town['on'] ? 'selected' : ''; ?>><?php echo esc_html( sprintf( '%1$s (%2$d)', $kivun_town['label'], $kivun_town['count'] ) ); ?></option>
 								<?php endforeach; ?>
 							</select>
 						</div>
