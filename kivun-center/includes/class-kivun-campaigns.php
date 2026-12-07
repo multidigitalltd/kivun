@@ -495,7 +495,23 @@ class Kivun_Campaigns {
 				$wa_short,
 			)
 		);
-		$format           = array( '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s' );
+
+		// One message for the whole campaign (see spread_promo()). Left
+		// empty, the link takes the campaign's; written or pasted here, it
+		// becomes the campaign's, with any other publisher's address in it
+		// made this link's own.
+		$short   = Kivun_Short_Links::url_for( $data['slug'] );
+		$address = '' !== $short ? $short : $data['final_url'];
+		if ( '' === trim( $data['whatsapp'] ) ) {
+			$source = self::campaign_promo_source( $campaign_id, $id );
+			if ( $source ) {
+				$data['whatsapp'] = self::promo_for( $source, $address );
+			}
+		} else {
+			$data['whatsapp'] = self::adopt_promo( $data['whatsapp'], $address, self::sibling_links( $campaign_id, $id ) );
+		}
+
+		$format = array( '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s' );
 
 		if ( $id ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -514,6 +530,7 @@ class Kivun_Campaigns {
 				wp_send_json_error( array( 'message' => __( 'עדכון הקישור נכשל.', 'kivun' ) ) );
 			}
 
+			self::spread_promo( $id );
 			wp_send_json_success( array( 'message' => __( 'הקישור עודכן.', 'kivun' ) ) );
 		}
 
@@ -527,6 +544,7 @@ class Kivun_Campaigns {
 			wp_send_json_error( array( 'message' => __( 'שמירת הקישור נכשלה.', 'kivun' ) ) );
 		}
 
+		self::spread_promo( (int) $wpdb->insert_id );
 		wp_send_json_success( array( 'message' => __( 'הקישור נוסף.', 'kivun' ) ) );
 	}
 
@@ -589,7 +607,10 @@ class Kivun_Campaigns {
 		$text = self::clean_promo( (string) wp_unslash( $_POST['whatsapp'] ?? '' ) );
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
-		if ( ! $id ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$link = $id ? $wpdb->get_row( $wpdb->prepare( "SELECT id, campaign_id, slug, final_url FROM {$wpdb->prefix}kivun_campaign_links WHERE id = %d", $id ) ) : null;
+		if ( ! $link ) {
 			wp_send_json_error( array( 'message' => __( 'הקישור לא נמצא.', 'kivun' ) ) );
 		}
 
@@ -601,8 +622,10 @@ class Kivun_Campaigns {
 			Kivun_Short_Links::url_for( Kivun_Short_Links::slug_of( $id ) ),
 			array( self::final_url_of( $id ) )
 		);
+		// A message pasted from another publisher's row carries their
+		// address; here it is this link's.
+		$text = self::adopt_promo( $text, self::link_address( $link ), self::sibling_links( (int) $link->campaign_id, $id ) );
 
-		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$ok = $wpdb->update(
 			$wpdb->prefix . 'kivun_campaign_links',
@@ -616,7 +639,34 @@ class Kivun_Campaigns {
 			wp_send_json_error( array( 'message' => __( 'שמירת ההודעה נכשלה.', 'kivun' ) ) );
 		}
 
-		wp_send_json_success( array( 'message' => __( 'ההודעה נשמרה.', 'kivun' ) ) );
+		// The campaign's message, so every publisher's copy changes with it.
+		// Sent back, so the other rows on the screen show it without a reload.
+		$messages = self::spread_promo( $id );
+		$others   = count( $messages ) - 1;
+
+		wp_send_json_success(
+			array(
+				'message'  => self::spread_note( '' !== trim( $text ) ? $others : 0 ),
+				'messages' => $messages,
+			)
+		);
+	}
+
+	/**
+	 * What a save from a publisher's row says it did.
+	 *
+	 * @param int $others How many other links of the campaign took the message.
+	 * @return string
+	 */
+	private static function spread_note( int $others ): string {
+		if ( $others <= 0 ) {
+			return __( 'ההודעה נשמרה.', 'kivun' );
+		}
+		if ( 1 === $others ) {
+			return __( 'ההודעה נשמרה, ועודכנה גם אצל המפרסם הנוסף בקמפיין.', 'kivun' );
+		}
+		/* translators: %d: how many other links of the campaign took the message. */
+		return sprintf( __( 'ההודעה נשמרה, ועודכנה גם אצל %d המפרסמים הנוספים בקמפיין.', 'kivun' ), $others );
 	}
 
 	/**
@@ -638,6 +688,213 @@ class Kivun_Campaigns {
 		$wpdb->delete( $wpdb->prefix . 'kivun_campaign_links', array( 'id' => $id ), array( '%d' ) );
 
 		wp_send_json_success();
+	}
+
+	// ── One message for the whole campaign ────────────────────────────────────.
+	//
+	// The client's rule: every publisher of a campaign sends the same message.
+	// The words are the campaign's; the one thing that differs from link to
+	// link is the address in them, which has to be the publisher's own or the
+	// campaign cannot tell who sent whom. So each link still stores its own
+	// copy — the one its copy and share buttons send — and the copies are
+	// kept the same, each with its own address:
+	//
+	// - a new link takes the message of the first link that has one;
+	// - a message changed on any link is written to all of them.
+
+	/**
+	 * Every address a link is shared under: its short link and its full
+	 * tagged URL. A message may carry either, depending on when it was made.
+	 *
+	 * @param object $link A link row (slug, final_url).
+	 * @return array<int,string>
+	 */
+	private static function link_addresses( $link ): array {
+		return array_values(
+			array_filter(
+				array(
+					Kivun_Short_Links::url_for( (string) ( $link->slug ?? '' ) ),
+					(string) ( $link->final_url ?? '' ),
+				)
+			)
+		);
+	}
+
+	/**
+	 * The address a link's message carries: its short link, or the full URL
+	 * where it has no short code.
+	 *
+	 * @param object $link A link row (slug, final_url).
+	 * @return string
+	 */
+	private static function link_address( $link ): string {
+		$short = Kivun_Short_Links::url_for( (string) ( $link->slug ?? '' ) );
+		return '' !== $short ? $short : (string) ( $link->final_url ?? '' );
+	}
+
+	/**
+	 * Put one address where others are, in a message.
+	 *
+	 * Whole addresses only. A short code can be another's with something
+	 * added — /go/sale and /go/sale-2 are two publishers of one campaign
+	 * whenever the first code was taken — and a plain replace of the first
+	 * inside the second would make a third address belonging to nobody. An
+	 * address followed by more of a URL is left alone; one followed by the
+	 * full stop that ends a sentence is still replaced.
+	 *
+	 * @param string            $text The message.
+	 * @param array<int,string> $from Addresses to replace.
+	 * @param string            $to   The address to put in their place.
+	 * @return string
+	 */
+	public static function swap_address( string $text, array $from, string $to ): string {
+		if ( '' === trim( $to ) ) {
+			return $text;
+		}
+
+		foreach ( array_unique( array_filter( array_map( 'trim', $from ) ) ) as $address ) {
+			if ( $address === $to ) {
+				continue;
+			}
+			$text = (string) preg_replace_callback(
+				'@' . preg_quote( $address, '@' ) . '(?![\w\-/~%?=&#+])(?!\.\w)@',
+				static function () use ( $to ): string {
+					return $to;
+				},
+				$text
+			);
+		}
+		return $text;
+	}
+
+	/**
+	 * The campaign's message: the one on its first link to have one.
+	 *
+	 * @param int $campaign_id The campaign.
+	 * @param int $except      A link not to take it from — the one being saved.
+	 * @return object|null The link carrying it (id, slug, final_url, whatsapp).
+	 */
+	public static function campaign_promo_source( int $campaign_id, int $except = 0 ) {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT id, slug, final_url, whatsapp FROM {$wpdb->prefix}kivun_campaign_links
+				 WHERE campaign_id = %d AND id <> %d AND TRIM( COALESCE( whatsapp, '' ) ) <> ''
+				 ORDER BY id ASC LIMIT 1",
+				$campaign_id,
+				$except
+			)
+		);
+		return $row ? $row : null;
+	}
+
+	/**
+	 * The campaign's message as one link sends it: the same words, that
+	 * link's address in place of the address it was taken with.
+	 *
+	 * @param object $source  The link the message is on (slug, final_url, whatsapp).
+	 * @param string $address The address it should carry instead.
+	 * @return string
+	 */
+	public static function promo_for( $source, string $address ): string {
+		return self::swap_address( self::clean_promo( (string) $source->whatsapp ), self::link_addresses( $source ), $address );
+	}
+
+	/**
+	 * The other links of a link's campaign.
+	 *
+	 * @param int $campaign_id The campaign.
+	 * @param int $except      The link itself.
+	 * @return array<int,object> Rows of id, slug, final_url, whatsapp.
+	 */
+	private static function sibling_links( int $campaign_id, int $except ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (array) $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT id, slug, final_url, whatsapp FROM {$wpdb->prefix}kivun_campaign_links WHERE campaign_id = %d AND id <> %d ORDER BY id ASC",
+				$campaign_id,
+				$except
+			)
+		);
+	}
+
+	/**
+	 * A message pasted from another publisher of the campaign, made this
+	 * link's own: any of their addresses in it becomes this link's.
+	 *
+	 * @param string            $text     The message.
+	 * @param string            $address  This link's address.
+	 * @param array<int,object> $siblings The campaign's other links.
+	 * @return string
+	 */
+	private static function adopt_promo( string $text, string $address, array $siblings ): string {
+		foreach ( $siblings as $sibling ) {
+			$text = self::swap_address( $text, self::link_addresses( $sibling ), $address );
+		}
+		return $text;
+	}
+
+	/**
+	 * Write one link's message to every other link of its campaign, each
+	 * with its own address in it.
+	 *
+	 * An empty message is not spread: clearing one link's box is not a
+	 * reason to empty everybody else's.
+	 *
+	 * @param int $link_id The link whose message is now the campaign's.
+	 * @return array<int,string> Link id => the message it carries now, this one included.
+	 */
+	public static function spread_promo( int $link_id ): array {
+		global $wpdb;
+		$table = $wpdb->prefix . 'kivun_campaign_links';
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$link = $wpdb->get_row( $wpdb->prepare( "SELECT id, campaign_id, slug, final_url, whatsapp FROM {$wpdb->prefix}kivun_campaign_links WHERE id = %d", $link_id ) );
+		if ( ! $link ) {
+			return array();
+		}
+
+		$text = (string) $link->whatsapp;
+		$out  = array( (int) $link->id => $text );
+		if ( '' === trim( $text ) ) {
+			return $out;
+		}
+
+		foreach ( self::sibling_links( (int) $link->campaign_id, (int) $link->id ) as $sibling ) {
+			$copy = self::swap_address( $text, self::link_addresses( $link ), self::link_address( $sibling ) );
+			if ( $copy !== (string) $sibling->whatsapp ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->update( $table, array( 'whatsapp' => $copy ), array( 'id' => (int) $sibling->id ), array( '%s' ), array( '%d' ) );
+			}
+			$out[ (int) $sibling->id ] = $copy;
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Bring every campaign to one message: its first link's.
+	 *
+	 * For campaigns made before the rule, whose links were each given a
+	 * message of their own. Run once, on the upgrade.
+	 *
+	 * @return void
+	 */
+	public static function unify_promos(): void {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$ids = $wpdb->get_col(
+			"SELECT MIN( id ) FROM {$wpdb->prefix}kivun_campaign_links
+			 WHERE TRIM( COALESCE( whatsapp, '' ) ) <> '' GROUP BY campaign_id"
+		);
+		foreach ( array_map( 'absint', (array) $ids ) as $first ) {
+			self::spread_promo( $first );
+		}
 	}
 
 	// ── WhatsApp promo per link ───────────────────────────────────────────────.
@@ -758,6 +1015,9 @@ class Kivun_Campaigns {
 		$link_id = absint( wp_unslash( $_POST['link_id'] ?? 0 ) );
 		// The code the form is showing — the same value its save sends.
 		$wanted_slug = sanitize_text_field( wp_unslash( $_POST['slug'] ?? '' ) );
+		// A new message asked for over the one in the box, which on save
+		// becomes every publisher's.
+		$fresh = ! empty( $_POST['fresh'] );
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
 		if ( '' === $utm['source'] ) {
@@ -786,6 +1046,22 @@ class Kivun_Campaigns {
 		$slug          = Kivun_Short_Links::slug_for_save( $wanted_slug, $link_id );
 		$short         = Kivun_Short_Links::url_for( $slug );
 		$fields['url'] = '' !== $short ? $short : self::build_url( $target, $utm );
+
+		// The campaign already has a message: this publisher gets the same
+		// one, with their own address in it, rather than a new wording of
+		// its own. A new one only when it is asked for over what is there.
+		$source = $fresh ? null : self::campaign_promo_source( $campaign_id, $link_id );
+		if ( $source ) {
+			wp_send_json_success(
+				array(
+					'text'   => self::promo_for( $source, $fields['url'] ),
+					'url'    => $fields['url'],
+					'slug'   => $slug,
+					'source' => 'campaign',
+					'notice' => __( 'זו ההודעה של הקמפיין, עם הקישור של המפרסם הזה — אותה הודעה אצל כל המפרסמים.', 'kivun' ),
+				)
+			);
+		}
 
 		if ( '' === trim( (string) Kivun_Admin_Settings::get( 'openai_api_key', '' ) ) ) {
 			wp_send_json_success(

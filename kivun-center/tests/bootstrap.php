@@ -162,6 +162,7 @@ final class Kivun_Test_State {
 			$GLOBALS['wpdb']->var_handler     = null;
 			$GLOBALS['wpdb']->row_handler     = null;
 			$GLOBALS['wpdb']->results_handler = null;
+			$GLOBALS['wpdb']->col_handler     = null;
 			$GLOBALS['wpdb']->insert_id       = 0;
 		}
 		self::$timezone   = 'Asia/Jerusalem';
@@ -1498,6 +1499,23 @@ class Kivun_Test_Wpdb {
 	 * @var callable|null
 	 */
 	public $results_handler = null;
+
+	/**
+	 * Answers one-column reads.
+	 *
+	 * @var callable|null
+	 */
+	public $col_handler = null;
+
+	/**
+	 * Read one column.
+	 *
+	 * @param string $sql The query.
+	 * @return array<int,mixed>
+	 */
+	public function get_col( string $sql ): array {
+		return is_callable( $this->col_handler ) ? (array) call_user_func( $this->col_handler, $sql ) : array();
+	}
 
 	/**
 	 * Read one row.

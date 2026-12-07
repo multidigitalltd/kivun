@@ -45,6 +45,7 @@ class Kivun_Installer {
 		// work is the same either way, and costs one query where there is
 		// nothing to do.
 		self::backfill_short_codes();
+		self::unify_campaign_promos();
 
 		update_option( 'kivun_db_version', KIVUN_VERSION );
 	}
@@ -74,6 +75,8 @@ class Kivun_Installer {
 			self::migrate_lead_utm();
 			self::backfill_short_codes();
 			self::clean_stored_promos();
+			// After both above: it reads the short codes and the cleaned text.
+			self::unify_campaign_promos();
 			self::add_roles();
 			// Rewrite slugs may change between versions (e.g. landing pages) —
 			// flush once after the post types register on `init`.
@@ -722,6 +725,29 @@ class Kivun_Installer {
 		}
 
 		update_option( 'kivun_promos_cleaned_2', 1 );
+	}
+
+	/**
+	 * One message per campaign, for the campaigns made before the rule.
+	 *
+	 * Each of their links was given a message of its own. The client asked
+	 * for the first one to be the campaign's — so every link of a campaign
+	 * is given its first link's message, with its own address in it. Once:
+	 * after this the links are kept the same as they are saved, and running
+	 * it again would only undo a link somebody chose to leave empty.
+	 *
+	 * @return void
+	 */
+	private static function unify_campaign_promos(): void {
+		if ( get_option( 'kivun_promos_unified' ) ) {
+			return;
+		}
+
+		require_once KIVUN_DIR . 'includes/class-kivun-short-links.php';
+		require_once KIVUN_DIR . 'includes/class-kivun-campaigns.php';
+		Kivun_Campaigns::unify_promos();
+
+		update_option( 'kivun_promos_unified', 1 );
 	}
 
 	/**
