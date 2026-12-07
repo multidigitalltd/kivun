@@ -1364,11 +1364,18 @@
 			// The message is the campaign's: every publisher's copy changed
 			// with it, each with its own link. Shown in their rows now, or a
 			// copy taken from one of them before a reload would be the old one.
+			//
+			// The edit forms too, folded away under each row: they send their
+			// message with every save, so one still holding the old wording
+			// would bring it back — for the whole campaign — the next time a
+			// publisher's name or source is changed without a reload.
 			if (res.success && res.data.messages) {
 				Object.keys(res.data.messages).forEach(function (id) {
 					var btn = document.querySelector('.kivun-wa-save[data-id="' + id + '"]');
 					var box = btn && kivunWaBox(btn);
 					if (box) { box.value = res.data.messages[id]; }
+					var form = document.querySelector('.kivun-camplink-form[data-id="' + id + '"] .kivun-link-wa-text');
+					if (form) { form.value = res.data.messages[id]; }
 				});
 			}
 		}).catch(function (err) {

@@ -322,6 +322,9 @@ final class CampaignPromoTest extends TestCase {
 		$this->assertSame( 2, substr_count( $installer, 'self::unify_campaign_promos();' ), 'both the upgrade and the activation run it' );
 		$this->assertStringContainsString( "get_option( 'kivun_promos_unified' )", $installer );
 		$this->assertStringContainsString( 'res.data.messages', $js );
+		// The folded edit forms as well, or the next edit of a publisher's
+		// name sends the old wording back to every publisher.
+		$this->assertStringContainsString( "'.kivun-camplink-form[data-id=\"' + id + '\"] .kivun-link-wa-text'", $js );
 		$this->assertStringContainsString( 'fresh: fresh ? 1 : 0', $js );
 	}
 }
