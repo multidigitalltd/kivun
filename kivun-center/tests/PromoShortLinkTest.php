@@ -210,9 +210,16 @@ final class PromoShortLinkTest extends TestCase {
 	public function test_the_code_the_message_names_is_the_one_saved(): void {
 		$source = (string) file_get_contents( KIVUN_DIR . 'includes/class-kivun-campaigns.php' );
 
+		// Every answer the button can get, counted in the handler itself —
+		// the template, the failed call, the AI wording, and the campaign's
+		// own message (2.64.0) — and each one says which code it used.
+		$at      = (int) strpos( $source, 'public static function ajax_whatsapp' );
+		$handler = substr( $source, $at, (int) strpos( $source, '// ── Reporting', $at ) - $at );
+		$answers = substr_count( $handler, 'wp_send_json_success(' );
+		$this->assertSame( 4, $answers, 'the handler answers in a way this test does not know about' );
 		$this->assertSame(
-			3,
-			substr_count( $source, "'slug'   => \$slug," ),
+			$answers,
+			substr_count( $handler, "'slug'   => \$slug," ),
 			'an answer that does not say which code it used leaves the form to guess'
 		);
 

@@ -5733,7 +5733,7 @@ class Kivun_Content_Creator {
 														<?php if ( $kivun_read_only ) : ?>
 															<p class="kivun-field-hint"><?php esc_html_e( 'ההודעה מוצגת לצפייה ולהעתקה בלבד. הקישור שבתוכה שייך למפרסם הזה, והוא מה שמודד את הכניסות — כדאי להעתיק את ההודעה כפי שהיא.', 'kivun' ); ?></p>
 														<?php else : ?>
-															<p class="kivun-field-hint"><?php esc_html_e( 'הקישור המסומן שבתוך ההודעה שייך למפרסם הזה — כדאי לא לשנות אותו. לכתיבת הודעה מחדש מהתוכן שביעד, השתמשו בכפתור העריכה שבסוף השורה.', 'kivun' ); ?></p>
+															<p class="kivun-field-hint"><?php esc_html_e( 'אותה הודעה אצל כל המפרסמים בקמפיין. הקישור שבתוכה שייך למפרסם הזה — כדאי לא לשנות אותו. שמירה כאן מעדכנת את ההודעה אצל כל המפרסמים, כל אחד עם הקישור שלו. לכתיבת הודעה מחדש מהתוכן שביעד, השתמשו בכפתור העריכה שבסוף השורה.', 'kivun' ); ?></p>
 														<?php endif; ?>
 													</details>
 												<?php endif; ?>
@@ -6202,7 +6202,7 @@ class Kivun_Content_Creator {
 
 			<div class="kivun-cc-wa kivun-link-wa" <?php echo self::is_agency() ? 'hidden' : ''; ?>>
 				<label class="kivun-cc-sub"><?php esc_html_e( 'הודעה לוואטסאפ למפרסם הזה', 'kivun' ); ?></label>
-				<p class="kivun-field-hint"><?php esc_html_e( 'ההודעה נכתבת מהתוכן שביעד, ומשובץ בה הקישור המסומן של המפרסם הזה — כך שכל מפרסם מפיץ הודעה עם קישור משלו.', 'kivun' ); ?></p>
+				<p class="kivun-field-hint"><?php esc_html_e( 'אותה הודעה אצל כל המפרסמים בקמפיין — רק הקישור שבתוכה הוא של המפרסם הזה, כדי שאפשר יהיה לדעת מי הביא כל פנייה. השאירו ריק כדי לקבל את ההודעה של הקמפיין; שינוי בה, אצל כל מפרסם, יעודכן אצל כולם.', 'kivun' ); ?></p>
 
 				<button
 					type="button"
@@ -6218,7 +6218,7 @@ class Kivun_Content_Creator {
 					class="kivun-cc-input kivun-cc-textarea kivun-wa-text kivun-link-wa-text"
 					rows="10"
 					dir="rtl"
-					placeholder="<?php esc_attr_e( 'אפשר גם לכתוב כאן בעצמכם. ההודעה תישמר יחד עם הקישור.', 'kivun' ); ?>"
+					placeholder="<?php esc_attr_e( 'ריק — ההודעה של הקמפיין. אפשר גם לכתוב כאן בעצמכם; ההודעה תעודכן אצל כל המפרסמים.', 'kivun' ); ?>"
 				><?php echo $editing ? esc_textarea( (string) $link->whatsapp ) : ''; ?></textarea>
 			</div>
 

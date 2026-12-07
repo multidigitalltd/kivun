@@ -1361,6 +1361,16 @@
 					? res.data.message
 					: ((res.data && res.data.message) || kivun.i18n.error_generic);
 			}
+			// The message is the campaign's: every publisher's copy changed
+			// with it, each with its own link. Shown in their rows now, or a
+			// copy taken from one of them before a reload would be the old one.
+			if (res.success && res.data.messages) {
+				Object.keys(res.data.messages).forEach(function (id) {
+					var btn = document.querySelector('.kivun-wa-save[data-id="' + id + '"]');
+					var box = btn && kivunWaBox(btn);
+					if (box) { box.value = res.data.messages[id]; }
+				});
+			}
 		}).catch(function (err) {
 			save.disabled = false;
 			if (status) { status.textContent = failure(err); }
@@ -1766,7 +1776,11 @@
 			if (status) { status.textContent = 'יש להזין מקור קודם, כדי שהקישור בהודעה יהיה מסומן.'; }
 			return;
 		}
-		if (out.value.trim() && !window.confirm(kivun.i18n.confirm_replace_whatsapp)) { return; }
+		// An empty box is given the campaign's message, the one every
+		// publisher sends. A new wording only over one already in the box,
+		// and said plainly: on save it becomes every publisher's.
+		var fresh = out.value.trim() !== '';
+		if (fresh && !window.confirm(kivun.i18n.confirm_new_campaign_whatsapp)) { return; }
 
 		var mediumEl = form.querySelector('.kivun-link-medium');
 		var contentEl = form.querySelector('.kivun-link-content');
@@ -1788,7 +1802,8 @@
 			// message names a link, and naming a different one would send
 			// its readers somewhere else.
 			link_id: form.dataset.id || 0,
-			slug: kivunShortChosen(form)
+			slug: kivunShortChosen(form),
+			fresh: fresh ? 1 : 0
 		})).then(function (res) {
 			btn.disabled = false;
 			if (!res.success) {
