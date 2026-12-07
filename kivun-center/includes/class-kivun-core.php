@@ -83,6 +83,11 @@ class Kivun_Core {
 		// prevent_caching() for why this is not optional.
 		add_action( 'template_redirect', array( __CLASS__, 'prevent_caching' ), 0 );
 
+		// A fresh nonce for a page that was served from a cache — see
+		// ajax_fresh_nonce(). Open to visitors, who are who fill the forms in.
+		add_action( 'wp_ajax_kivun_fresh_nonce', array( __CLASS__, 'ajax_fresh_nonce' ) );
+		add_action( 'wp_ajax_nopriv_kivun_fresh_nonce', array( __CLASS__, 'ajax_fresh_nonce' ) );
+
 		add_filter( 'show_admin_bar', array( __CLASS__, 'admin_bar_for_admins_only' ) );
 
 		add_filter( 'body_class', array( __CLASS__, 'body_classes' ) );
@@ -224,6 +229,31 @@ class Kivun_Core {
 		}
 
 		self::no_cache();
+	}
+
+	/**
+	 * A nonce minted now, for a form on a page that was served from a cache.
+	 *
+	 * The public pages with a form on them — landing pages, courses, events,
+	 * jobs — are cached, and rightly: they are what campaigns send people to.
+	 * But the nonce the form posts is written into the page when the copy is
+	 * made, and a WordPress nonce lives 24 hours at most. LiteSpeed keeps its
+	 * copy for days, so a day after a purge every visitor was handed a
+	 * nonce already dead, and every enquiry was refused with "פג תוקף
+	 * החיבור". Seen on the live site: a landing page cached 56 hours earlier.
+	 *
+	 * The script asks here when a submission comes back refused for its
+	 * nonce, and sends it again once with this one. Nothing was saved the
+	 * first time — the nonce is the first thing every handler checks — so the
+	 * second send is the only one. A visitor's nonce is the same for every
+	 * visitor and is in every page already; a signed-in user's is readable
+	 * only by their own pages. Handing one out gives nobody anything new.
+	 *
+	 * @return void
+	 */
+	public static function ajax_fresh_nonce(): void {
+		self::no_cache();
+		wp_send_json_success( array( 'nonce' => wp_create_nonce( 'kivun_nonce' ) ) );
 	}
 
 	/**

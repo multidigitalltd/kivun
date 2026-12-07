@@ -6,7 +6,30 @@
 	var filterTimeout;
 
 	// ── Helpers ──────────────────────────────────────────────────────────────────
-	function post(body) {
+
+	// A nonce minted now. The one written into the page is as old as the
+	// page, and the public pages are served from a cache for days while a
+	// nonce lives a day — so a page cached long enough carries one that is
+	// already dead. Asked for over POST, which no page cache keeps.
+	function freshNonce() {
+		return fetch(kivun.ajax_url, {
+			method: 'POST',
+			credentials: 'same-origin',
+			body: new URLSearchParams({ action: 'kivun_fresh_nonce' })
+		}).then(function (r) {
+			return r.json();
+		}).then(function (res) {
+			if (!res || !res.success || !res.data || !res.data.nonce) {
+				throw new Error(kivun.i18n.session_expired);
+			}
+			kivun.nonce = res.data.nonce;
+			return kivun.nonce;
+		}, function () {
+			throw new Error(kivun.i18n.session_expired);
+		});
+	}
+
+	function post(body, renewed) {
 		return fetch(kivun.ajax_url, {
 			method: 'POST',
 			credentials: 'same-origin',
@@ -14,6 +37,19 @@
 		}).then(function (r) {
 			return r.text().then(function (text) {
 				var trimmed = (text || '').trim();
+
+				// Refused for its nonce: sent again once, with a fresh one.
+				// Every handler checks the nonce before it does anything, so
+				// the first send saved nothing and the second is the only one.
+				// The visitor sees a form that worked, where before they saw
+				// "פג תוקף החיבור" on any page cached more than a day.
+				if (trimmed === '-1' && !renewed && body && typeof body.has === 'function' && body.has('nonce')) {
+					return freshNonce().then(function (nonce) {
+						body.set('nonce', nonce);
+						if (body.has('_nonce')) { body.set('_nonce', nonce); }
+						return post(body, true);
+					});
+				}
 
 				// admin-ajax answers a rejected nonce with a bare "-1" and a
 				// denied capability with "0". Both are valid JSON, so parsing
