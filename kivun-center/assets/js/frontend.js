@@ -2225,6 +2225,11 @@
 
 		post(params(body)).then(function (res) {
 			if (res.success) {
+				// Publishers whose link was not made: the reload would lose
+				// the message, so it is shown on the other side of it.
+				if (res.data && res.data.warning) {
+					try { window.sessionStorage.setItem('kivunCampNotice', res.data.warning); } catch (err2) { window.alert(res.data.warning); }
+				}
 				kivunCampReload();
 			} else {
 				unlock();
@@ -2783,6 +2788,24 @@
 		var console_ = document.querySelector('.kivun-cc-console');
 		var target = console_ && console_.querySelector('.kivun-tab[data-tab="' + pending + '"]');
 		if (target && !target.classList.contains('is-active')) { activateTab(target, false); }
+	}());
+
+	// What a campaign save left undone, carried across its reload (see
+	// kivunCampSubmit) and shown at the top of the campaigns tab.
+	(function () {
+		var notice;
+		try {
+			notice = window.sessionStorage.getItem('kivunCampNotice');
+			window.sessionStorage.removeItem('kivunCampNotice');
+		} catch (err) { return; }
+		var panel = document.getElementById('kivun-ccpanel-campaigns');
+		if (!notice || !panel) { return; }
+
+		var p = document.createElement('p');
+		p.className = 'kivun-error kivun-camp-notice';
+		p.setAttribute('role', 'alert');
+		p.textContent = notice;
+		panel.insertBefore(p, panel.firstChild);
 	}());
 
 	document.addEventListener('keydown', function (e) {

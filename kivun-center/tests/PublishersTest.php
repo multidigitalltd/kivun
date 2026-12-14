@@ -243,6 +243,102 @@ final class PublishersTest extends TestCase {
 		);
 	}
 
+	/**
+	 * Only a link already there is "already in the campaign". A publisher
+	 * whose link could not be made — here, an id so long that the encoded
+	 * address outgrows its column — is reported apart, with the reason, and
+	 * as a warning the console shows after its reload (2.66.0).
+	 *
+	 * @return void
+	 */
+	public function test_a_failed_link_is_not_called_already_there(): void {
+		$this->existing = array( 'facebook / social / english' );
+		$list           = array(
+			self::publisher( 1, 'פייסבוק', 'facebook', 'social' ),
+			self::publisher( 2, 'ארוך', 'newsletter', '', str_repeat( 'מזהה ארוך ', 14 ) ),
+			self::publisher( 3, 'טלגרם', 'telegram' ),
+		);
+		$GLOBALS['wpdb']->results_handler = function ( string $sql ) use ( $list ) {
+			return false !== strpos( $sql, 'FROM wp_kivun_publishers WHERE id IN' ) ? $list : array();
+		};
+
+		$result = Kivun_Publishers::add_to_campaign( self::campaign(), array( 1, 2, 3 ) );
+
+		$this->assertSame( array( 'טלגרם' ), $result['added'] );
+		$this->assertSame( array( 'פייסבוק' ), $result['skipped'], 'a failed link was called already there' );
+		$this->assertSame( array( 'ארוך (הכתובת המלאה ארוכה מדי. כדאי לקצר את מזהה הפרסום)' ), $result['failed'] );
+		$this->assertCount( 1, Kivun_Test_State::$inserts, 'an address too long for its column was written' );
+
+		$warning = Kivun_Publishers::warning( $result );
+		$this->assertSame( 'לא נוספו לקמפיין: ארוך (הכתובת המלאה ארוכה מדי. כדאי לקצר את מזהה הפרסום).', $warning );
+		$this->assertSame( 'מפרסם אחד נוסף לקמפיין. כבר היו בקמפיין: פייסבוק. ' . $warning, Kivun_Publishers::report( $result ) );
+		$this->assertSame( '', Kivun_Publishers::warning( array( 'added' => array( 'א' ), 'skipped' => array() ) ) );
+	}
+
+	// ── The publishers the campaigns already had ─────────────────────────────
+
+	/**
+	 * The list starts from the campaigns' links: one publisher for each
+	 * source, medium and id, by the name it had most often (the latest of
+	 * names used as often), none already on the list, none without a source.
+	 *
+	 * @return void
+	 */
+	public function test_the_list_starts_from_the_campaigns_links(): void {
+		$link  = static function ( string $label, string $source, string $medium = '', string $content = '' ): object {
+			return (object) array(
+				'label'       => $label,
+				'utm_source'  => $source,
+				'utm_medium'  => $medium,
+				'utm_content' => $content,
+			);
+		};
+		$links = array( // Newest first, as asked for.
+			$link( 'ניוזלטר מרץ', 'newsletter', 'email' ),
+			$link( 'ניוזלטר חודשי', 'newsletter', 'email' ),
+			$link( 'ניוזלטר חודשי', 'newsletter', 'email' ),
+			$link( 'פייסבוק', 'Facebook', 'Social' ),
+			$link( 'פייסבוק המרכז', 'facebook', 'social' ),
+			$link( 'וואטסאפ', 'whatsapp', 'group' ),
+			$link( '', 'telegram' ),
+			$link( 'בלי מקור', '' ),
+			$link( 'בית שמש', 'whatsapp', 'group', 'beit shemesh' ),
+		);
+		$GLOBALS['wpdb']->results_handler = function ( string $sql ) use ( $links ) {
+			if ( false !== strpos( $sql, 'FROM wp_kivun_campaign_links ORDER BY id DESC' ) ) {
+				return $links;
+			}
+			if ( false !== strpos( $sql, 'FROM wp_kivun_publishers ORDER BY' ) ) {
+				return array( self::publisher( 41, 'קבוצת הורים', 'whatsapp', 'group' ) );
+			}
+			return array();
+		};
+
+		$this->assertSame( 4, Kivun_Publishers::import_from_links() );
+
+		$made = array_map(
+			static function ( array $insert ): string {
+				return $insert['data']['label'] . ' = ' . $insert['data']['utm_source'] . '/' . $insert['data']['utm_medium'] . '/' . $insert['data']['utm_content'] . ' by ' . $insert['data']['created_by'];
+			},
+			array_filter(
+				Kivun_Test_State::$inserts,
+				static function ( array $insert ): bool {
+					return 'wp_kivun_publishers' === $insert['table'];
+				}
+			)
+		);
+		$this->assertSame(
+			array(
+				'ניוזלטר חודשי = newsletter/email/ by 0',
+				'פייסבוק = facebook/social/ by 0',
+				'telegram = telegram// by 0',
+				'בית שמש = whatsapp/group/beit-shemesh by 0',
+			),
+			array_values( $made )
+		);
+		$this->assertCount( 4, Kivun_Test_State::$inserts, 'the import wrote somewhere other than the list' );
+	}
+
 	// ── Keeping a publisher ───────────────────────────────────────────────────
 
 	/**
@@ -309,6 +405,10 @@ final class PublishersTest extends TestCase {
 		$this->assertStringContainsString( "'class-kivun-publishers',", $core );
 		$this->assertStringContainsString( 'Kivun_Publishers::init();', $core );
 		$this->assertStringContainsString( 'CREATE TABLE IF NOT EXISTS {$wpdb->prefix}kivun_publishers', $installer );
+		// The import runs once, on activation and on the update that brings it.
+		$this->assertStringContainsString( "get_option( 'kivun_publishers_imported' )", $installer );
+		$this->assertSame( 2, substr_count( $installer, 'self::import_publishers();' ) );
+		$this->assertStringContainsString( "'warning' => \$warning,", $campaigns );
 		$this->assertStringContainsString( 'Kivun_Publishers::add_to_campaign( $created, $picked )', $campaigns );
 		$this->assertStringContainsString( 'Kivun_Publishers::remember(', $campaigns );
 
@@ -319,6 +419,8 @@ final class PublishersTest extends TestCase {
 
 		$this->assertStringContainsString( 'publishers: kivunPubTicked(campForm),', $js );
 		$this->assertStringContainsString( "action: 'kivun_add_publishers',", $js );
+		$this->assertStringContainsString( "window.sessionStorage.setItem('kivunCampNotice', res.data.warning)", $js );
+		$this->assertStringContainsString( "window.sessionStorage.getItem('kivunCampNotice')", $js );
 		$this->assertStringContainsString( "remember: (linkForm.querySelector('.kivun-link-remember') || {}).checked ? 1 : 0", $js );
 	}
 }

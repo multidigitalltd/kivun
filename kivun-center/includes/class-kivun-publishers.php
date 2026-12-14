@@ -178,20 +178,113 @@ class Kivun_Publishers {
 			return $known;
 		}
 
+		return self::insert( $label, $details, get_current_user_id() );
+	}
+
+	/**
+	 * Start the list from the publishers the campaigns already have.
+	 *
+	 * Once, on the update that brings it (Kivun_Installer): every source,
+	 * medium and id found on a campaign link becomes one publisher, so the
+	 * people who had typed them in under each campaign do not type them in
+	 * again here. A publisher already on the list is left as it is, and so
+	 * are the links — they are only read.
+	 *
+	 * A publisher went by more than one name across campaigns now and then.
+	 * The name it had most often is the one kept, and of names used as often,
+	 * the latest.
+	 *
+	 * @return int How many publishers were added.
+	 */
+	public static function import_from_links(): int {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$links = (array) $wpdb->get_results(
+			"SELECT label, utm_source, utm_medium, utm_content FROM {$wpdb->prefix}kivun_campaign_links ORDER BY id DESC"
+		);
+
+		$known = array();
+		foreach ( self::all() as $publisher ) {
+			$known[ self::key( self::fields( $publisher ) ) ] = true;
+		}
+
+		// Newest link first, so the first name met for a publisher is its latest.
+		$found = array();
+		foreach ( $links as $link ) {
+			$details = array(
+				'source'  => Kivun_Campaigns::clean_value( (string) $link->utm_source ),
+				'medium'  => Kivun_Campaigns::clean_value( (string) $link->utm_medium ),
+				'content' => Kivun_Campaigns::clean_value( (string) $link->utm_content ),
+			);
+			$key     = self::key( $details );
+			if ( '' === $details['source'] || isset( $known[ $key ] ) ) {
+				continue;
+			}
+
+			if ( ! isset( $found[ $key ] ) ) {
+				$found[ $key ] = array(
+					'details' => $details,
+					'names'   => array(),
+				);
+			}
+			$name = trim( sanitize_text_field( (string) $link->label ) );
+			if ( '' !== $name ) {
+				$found[ $key ]['names'][ $name ] = ( $found[ $key ]['names'][ $name ] ?? 0 ) + 1;
+			}
+		}
+
+		$added = 0;
+		foreach ( $found as $entry ) {
+			$label = '';
+			$best  = 0;
+			foreach ( $entry['names'] as $name => $times ) {
+				if ( $times > $best ) {
+					$label = (string) $name;
+					$best  = $times;
+				}
+			}
+			if ( self::insert( $label, $entry['details'], 0 ) ) {
+				++$added;
+			}
+		}
+		return $added;
+	}
+
+	/**
+	 * One publisher's details as a single string, to tell publishers apart
+	 * the way find() does.
+	 *
+	 * @param array<string,string> $details source, medium, content.
+	 * @return string
+	 */
+	private static function key( array $details ): string {
+		return $details['source'] . '|' . $details['medium'] . '|' . $details['content'];
+	}
+
+	/**
+	 * Write a publisher to the list.
+	 *
+	 * @param string               $label   Its name; the source when empty.
+	 * @param array<string,string> $details source, medium, content — already cleaned.
+	 * @param int                  $by      Who added it; 0 for the import.
+	 * @return int Its id, or 0 when the row was not written.
+	 */
+	private static function insert( string $label, array $details, int $by ): int {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->insert(
+		$ok = $wpdb->insert(
 			$wpdb->prefix . 'kivun_publishers',
 			array(
 				'label'       => '' !== trim( $label ) ? $label : $details['source'],
 				'utm_source'  => $details['source'],
 				'utm_medium'  => $details['medium'],
 				'utm_content' => $details['content'],
-				'created_by'  => get_current_user_id(),
+				'created_by'  => $by,
 			),
 			array( '%s', '%s', '%s', '%s', '%d' )
 		);
-		return (int) $wpdb->insert_id;
+		return false === $ok ? 0 : (int) $wpdb->insert_id;
 	}
 
 	/**
@@ -199,13 +292,15 @@ class Kivun_Publishers {
 	 *
 	 * @param object         $campaign The campaign row.
 	 * @param array<int,int> $ids      Publisher ids.
-	 * @return array{added:array<int,string>,skipped:array<int,string>} Names added, and names
-	 *                                                                    already in the campaign.
+	 * @return array{added:array<int,string>,skipped:array<int,string>,failed:array<int,string>}
+	 *         Names added, names already in the campaign, and names whose link
+	 *         could not be made — each with the reason.
 	 */
 	public static function add_to_campaign( $campaign, array $ids ): array {
 		$out = array(
 			'added'   => array(),
 			'skipped' => array(),
+			'failed'  => array(),
 		);
 		$ids = array_values( array_unique( array_filter( array_map( 'absint', $ids ) ) ) );
 		if ( ! $ids ) {
@@ -220,7 +315,13 @@ class Kivun_Publishers {
 		foreach ( $rows as $publisher ) {
 			$made = Kivun_Campaigns::add_link( $campaign, (string) $publisher->label, self::fields( $publisher ) );
 			if ( is_wp_error( $made ) ) {
-				$out['skipped'][] = (string) $publisher->label;
+				// Only a link already there means "already in the campaign".
+				// Anything else left the publisher out, and says why.
+				if ( 'kivun_link_exists' === $made->get_error_code() ) {
+					$out['skipped'][] = (string) $publisher->label;
+				} else {
+					$out['failed'][] = sprintf( '%s (%s)', (string) $publisher->label, rtrim( $made->get_error_message(), '.' ) );
+				}
 				continue;
 			}
 			$out['added'][] = (string) $publisher->label;
@@ -231,7 +332,7 @@ class Kivun_Publishers {
 	/**
 	 * What adding publishers to a campaign says it did.
 	 *
-	 * @param array{added:array<int,string>,skipped:array<int,string>} $result What add_to_campaign() did.
+	 * @param array{added:array<int,string>,skipped:array<int,string>,failed?:array<int,string>} $result What add_to_campaign() did.
 	 * @return string
 	 */
 	public static function report( array $result ): string {
@@ -247,7 +348,29 @@ class Kivun_Publishers {
 			/* translators: %s: publisher names. */
 			$parts[] = sprintf( __( 'כבר היו בקמפיין: %s.', 'kivun' ), implode( ', ', $result['skipped'] ) );
 		}
+		$warning = self::warning( $result );
+		if ( '' !== $warning ) {
+			$parts[] = $warning;
+		}
 		return implode( ' ', $parts );
+	}
+
+	/**
+	 * The publishers whose link was not made, as a sentence — '' when none.
+	 *
+	 * Sent apart from the message as well: a request that added others
+	 * reloads the page, and the console shows this after the reload, where
+	 * the message itself would be lost.
+	 *
+	 * @param array{failed?:array<int,string>} $result What add_to_campaign() did.
+	 * @return string
+	 */
+	public static function warning( array $result ): string {
+		if ( empty( $result['failed'] ) ) {
+			return '';
+		}
+		/* translators: %s: publisher names, each with the reason. */
+		return sprintf( __( 'לא נוספו לקמפיין: %s.', 'kivun' ), implode( '; ', $result['failed'] ) );
 	}
 
 	// ── AJAX ──────────────────────────────────────────────────────────────────.
@@ -360,6 +483,11 @@ class Kivun_Publishers {
 		if ( ! $result['added'] ) {
 			wp_send_json_error( array( 'message' => '' !== self::report( $result ) ? self::report( $result ) : __( 'לא נוסף אף מפרסם.', 'kivun' ) ) );
 		}
-		wp_send_json_success( array( 'message' => self::report( $result ) ) );
+		wp_send_json_success(
+			array(
+				'message' => self::report( $result ),
+				'warning' => self::warning( $result ),
+			)
+		);
 	}
 }

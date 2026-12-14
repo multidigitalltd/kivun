@@ -314,11 +314,14 @@ class Kivun_Campaigns {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- self::guard() verifies the nonce; cast to ids in posted_ids().
 		$picked  = Kivun_Publishers::posted_ids( wp_unslash( $_POST['publishers'] ?? array() ) );
 		$message = __( 'הקמפיין נוצר.', 'kivun' );
+		$warning = '';
 		if ( $picked ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$created = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}kivun_campaigns WHERE id = %d", $new_id ) );
 			if ( $created ) {
-				$message .= ' ' . Kivun_Publishers::report( Kivun_Publishers::add_to_campaign( $created, $picked ) );
+				$result   = Kivun_Publishers::add_to_campaign( $created, $picked );
+				$message .= ' ' . Kivun_Publishers::report( $result );
+				$warning  = Kivun_Publishers::warning( $result );
 			}
 		}
 
@@ -328,6 +331,7 @@ class Kivun_Campaigns {
 		wp_send_json_success(
 			array(
 				'message' => trim( $message ),
+				'warning' => $warning,
 				'id'      => $new_id,
 				'label'   => $name,
 			)
@@ -625,8 +629,15 @@ class Kivun_Campaigns {
 			return new \WP_Error( 'kivun_link_exists', __( 'המפרסם כבר בקמפיין.', 'kivun' ) );
 		}
 
+		$final = self::build_url( $target, $utm );
+		// The column holds 700 characters, and Hebrew grows six-fold once
+		// encoded into the address. Refused here, with a reason a person can
+		// act on, rather than by the database with none.
+		if ( mb_strlen( $final ) > 700 ) {
+			return new \WP_Error( 'kivun_link_too_long', __( 'הכתובת המלאה ארוכה מדי. כדאי לקצר את מזהה הפרסום.', 'kivun' ) );
+		}
+
 		$slug     = Kivun_Short_Links::slug_for_save( '', 0 );
-		$final    = self::build_url( $target, $utm );
 		$short    = Kivun_Short_Links::url_for( $slug );
 		$source   = self::campaign_promo_source( (int) $campaign->id );
 		$whatsapp = $source ? self::promo_for( $source, '' !== $short ? $short : $final ) : '';
