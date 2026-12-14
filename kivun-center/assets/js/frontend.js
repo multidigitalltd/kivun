@@ -2131,6 +2131,90 @@
 		window.location.assign(next.toString());
 	}
 
+	// ── The fixed list of publishers ─────────────────────────────────────────────
+
+	// The ids ticked in a form's list, joined for the request. Boxes of
+	// publishers already in the campaign are drawn ticked but disabled, and
+	// are not sent again.
+	function kivunPubTicked(form) {
+		return [].map.call(form.querySelectorAll('.kivun-pub-box:checked:not(:disabled)'), function (box) {
+			return box.value;
+		}).join(',');
+	}
+
+	document.addEventListener('submit', function (e) {
+		// Add a publisher to the list, or edit one.
+		var pubForm = e.target.closest('.kivun-publisher-form');
+		if (pubForm) {
+			e.preventDefault();
+			var err = pubForm.querySelector('.kivun-camp-error');
+			var source = kivunCampClean((pubForm.querySelector('.kivun-pub-source') || {}).value);
+			if (!source) {
+				showError(err, 'יש להזין מקור למפרסם.');
+				return;
+			}
+			if (err) { err.style.display = 'none'; }
+			kivunCampSubmit(pubForm, {
+				action: 'kivun_save_publisher',
+				nonce: kivun.nonce,
+				id: pubForm.dataset.id || 0,
+				label: ((pubForm.querySelector('.kivun-pub-label') || {}).value || '').trim(),
+				utm_source: source,
+				utm_medium: kivunCampClean((pubForm.querySelector('.kivun-pub-medium') || {}).value),
+				utm_content: kivunCampClean((pubForm.querySelector('.kivun-pub-content') || {}).value)
+			}, err);
+			return;
+		}
+
+		// Add the publishers ticked under a campaign to it.
+		var addForm = e.target.closest('.kivun-pubadd-form');
+		if (addForm) {
+			e.preventDefault();
+			var addErr = addForm.querySelector('.kivun-camp-error');
+			var ids = kivunPubTicked(addForm);
+			if (!ids) {
+				showError(addErr, 'סמנו לפחות מפרסם אחד.');
+				return;
+			}
+			if (addErr) { addErr.style.display = 'none'; }
+			kivunCampSubmit(addForm, {
+				action: 'kivun_add_publishers',
+				nonce: kivun.nonce,
+				campaign_id: addForm.dataset.campaign,
+				publishers: ids
+			}, addErr);
+		}
+	});
+
+	document.addEventListener('click', function (e) {
+		var edit = e.target.closest('.kivun-edit-publisher');
+		if (edit) {
+			var row = document.querySelector('[data-publisher-edit="' + edit.dataset.id + '"]');
+			if (row) {
+				row.hidden = !row.hidden;
+				var first = !row.hidden && row.querySelector('input');
+				if (first) { first.focus(); }
+			}
+			return;
+		}
+
+		var del = e.target.closest('.kivun-delete-publisher');
+		if (!del) { return; }
+		if (!window.confirm(kivun.i18n.confirm_delete_publisher)) { return; }
+		del.disabled = true;
+		post(params({ action: 'kivun_delete_publisher', nonce: kivun.nonce, id: del.dataset.id })).then(function (res) {
+			if (res.success) {
+				kivunCampReload();
+			} else {
+				del.disabled = false;
+				window.alert((res.data && res.data.message) || kivun.i18n.error_generic);
+			}
+		}).catch(function (err) {
+			del.disabled = false;
+			window.alert(failure(err));
+		});
+	});
+
 	function kivunCampSubmit(form, body, err) {
 		var btn = form.querySelector('button[type="submit"]');
 		if (btn) {
@@ -2182,6 +2266,9 @@
 				action: 'kivun_save_campaign',
 				nonce: kivun.nonce,
 				id: campForm.dataset.id || 0,
+				// The publishers ticked as the campaign is made — each becomes
+				// a link under it. None on an edit: the form shows no list.
+				publishers: kivunPubTicked(campForm),
 				label: name,
 				utm_campaign: slug,
 				target_url: target
@@ -2230,7 +2317,10 @@
 			// The short address the message in the box was written around,
 			// so a code taken since then can be corrected inside it.
 			wa_short: linkForm.dataset.waShort || '',
-			whatsapp: waEl ? waEl.value : ''
+			whatsapp: waEl ? waEl.value : '',
+			// Kept on the fixed list for the next campaign. Only a new link
+			// has the box.
+			remember: (linkForm.querySelector('.kivun-link-remember') || {}).checked ? 1 : 0
 		}, linkErr);
 	});
 

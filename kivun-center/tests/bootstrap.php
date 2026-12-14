@@ -1190,6 +1190,36 @@ function add_query_arg( $args, string $url = '', string $rest = '' ): string {
 }
 
 /**
+ * Remove query arguments from a URL.
+ *
+ * @param string|array<int,string> $keys The arguments to remove.
+ * @param string                   $url  The URL.
+ * @return string
+ */
+function remove_query_arg( $keys, string $url = '' ): string {
+	$parts = wp_parse_url( $url );
+	$query = array();
+	if ( ! empty( $parts['query'] ) ) {
+		parse_str( $parts['query'], $query );
+	}
+	foreach ( (array) $keys as $key ) {
+		unset( $query[ $key ] );
+	}
+	$base = ( $parts['scheme'] ?? 'https' ) . '://' . ( $parts['host'] ?? 'example.test' ) . ( $parts['path'] ?? '/' );
+
+	return $base . ( $query ? '?' . http_build_query( $query ) : '' );
+}
+
+/**
+ * The signed-in user's id: somebody, when the test gave them a capability.
+ *
+ * @return int
+ */
+function get_current_user_id(): int {
+	return empty( Kivun_Test_State::$caps ) ? 0 : 1;
+}
+
+/**
  * Remove a trailing slash.
  *
  * @param string $string_value The value.

@@ -4476,6 +4476,24 @@ td.kivun-cc-rowactions > form > * {
 .kivun-camp-summary:hover { text-decoration: underline; }
 .kivun-camp-addlink { margin-top: .85rem; border-top: 1px dashed var(--cc-line); padding-top: .5rem; }
 
+/* The fixed list of publishers, ticked into a campaign. */
+.kivun-pub-picks {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+	gap: 8px;
+	margin: .4rem 0 .8rem;
+}
+.kivun-pub-picks .kivun-cc-check { align-items: flex-start; margin-bottom: 0; font-weight: 400; }
+.kivun-pub-picks .kivun-cc-check input { margin-top: 2px; flex: none; }
+.kivun-pub-picks .kivun-cc-check { font-size: 14px; line-height: 1.4; }
+.kivun-pub-pick__name { display: block; font-size: 15px; font-weight: 600; color: var(--cc-ink); }
+.kivun-pub-pick__utm { display: block; margin-top: 2px; font-size: 12px; color: var(--cc-text-3); text-align: right; word-break: break-all; }
+.kivun-pub-pick__in { display: inline-block; margin-top: 4px; font-size: 12px; color: var(--cc-text-2); }
+.kivun-pub-pick.is-in { opacity: .65; cursor: default; }
+.kivun-pub-pick.is-in:hover { border-color: var(--kivun-border); background: transparent; }
+.kivun-pub-pick-row { margin-top: .4rem; }
+.kivun-link-remember-row { margin-top: .9rem; font-weight: 400; }
+
 /* The promo that travels with one publisher's link. */
 .kivun-link-wa { margin-top: .9rem; border-top: 1px dashed var(--cc-line); padding-top: .8rem; }
 .kivun-link-wa-saved { margin-top: .45rem; }

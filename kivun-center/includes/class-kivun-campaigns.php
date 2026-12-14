@@ -134,7 +134,7 @@ class Kivun_Campaigns {
 	 * @param array<string,string> $utm Source, medium, campaign and content.
 	 * @return string
 	 */
-	private static function utm_label( array $utm ): string {
+	public static function utm_label( array $utm ): string {
 		$parts = array();
 		foreach ( array( 'source', 'medium', 'campaign', 'content' ) as $key ) {
 			if ( ! empty( $utm[ $key ] ) ) {
@@ -307,14 +307,28 @@ class Kivun_Campaigns {
 		if ( false === $ok ) {
 			wp_send_json_error( array( 'message' => __( 'שמירת הקמפיין נכשלה.', 'kivun' ) ) );
 		}
+		$new_id = (int) $wpdb->insert_id;
+
+		// The publishers ticked in the form, one link each, made with the
+		// campaign — the reason the list exists.
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- self::guard() verifies the nonce; cast to ids in posted_ids().
+		$picked  = Kivun_Publishers::posted_ids( wp_unslash( $_POST['publishers'] ?? array() ) );
+		$message = __( 'הקמפיין נוצר.', 'kivun' );
+		if ( $picked ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$created = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}kivun_campaigns WHERE id = %d", $new_id ) );
+			if ( $created ) {
+				$message .= ' ' . Kivun_Publishers::report( Kivun_Publishers::add_to_campaign( $created, $picked ) );
+			}
+		}
 
 		// The id and the name go back so a caller that created this campaign
 		// mid-task — assigning a phone number, say — can select it and carry
 		// on, instead of reloading and losing what it had half filled in.
 		wp_send_json_success(
 			array(
-				'message' => __( 'הקמפיין נוצר.', 'kivun' ),
-				'id'      => (int) $wpdb->insert_id,
+				'message' => trim( $message ),
+				'id'      => $new_id,
 				'label'   => $name,
 			)
 		);
@@ -545,7 +559,102 @@ class Kivun_Campaigns {
 		}
 
 		self::spread_promo( (int) $wpdb->insert_id );
+
+		// A publisher added by hand, kept on the fixed list for the next
+		// campaign — unless it was only for this one.
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- self::guard() verifies the nonce.
+		if ( ! empty( $_POST['remember'] ) ) {
+			Kivun_Publishers::remember(
+				$data['label'],
+				array(
+					'source'  => $utm['source'],
+					'medium'  => $utm['medium'],
+					'content' => $utm['content'],
+				)
+			);
+		}
 		wp_send_json_success( array( 'message' => __( 'הקישור נוסף.', 'kivun' ) ) );
+	}
+
+	/**
+	 * Add one publisher to a campaign: a link built from the campaign and the
+	 * publisher's details, as a link saved from the form would be.
+	 *
+	 * For the publishers picked from the fixed list (Kivun_Publishers), so a
+	 * campaign is given its usual publishers with a tick each rather than a
+	 * form filled in again for every one. The link goes to the campaign's own
+	 * destination, gets a short code of its own and the campaign's message
+	 * with its address in it. A publisher whose link is already in the
+	 * campaign is not added twice — two links with one arrival label could
+	 * not be told apart in the leads.
+	 *
+	 * @param object               $campaign The campaign row.
+	 * @param string               $label    The publisher's name.
+	 * @param array<string,string> $fields   source, medium, content.
+	 * @return int|\WP_Error The new link's id.
+	 */
+	public static function add_link( $campaign, string $label, array $fields ) {
+		global $wpdb;
+
+		$utm = array(
+			'source'   => self::clean_value( (string) ( $fields['source'] ?? '' ) ),
+			'medium'   => self::clean_value( (string) ( $fields['medium'] ?? '' ) ),
+			'campaign' => (string) $campaign->utm_campaign,
+			'term'     => '',
+			'content'  => self::clean_value( (string) ( $fields['content'] ?? '' ) ),
+		);
+		if ( '' === $utm['source'] ) {
+			return new \WP_Error( 'kivun_no_source', __( 'למפרסם אין מקור.', 'kivun' ) );
+		}
+
+		$target = (string) $campaign->target_url;
+		if ( ! self::valid_target( $target ) ) {
+			return new \WP_Error( 'kivun_no_target', __( 'לקמפיין אין יעד תקין.', 'kivun' ) );
+		}
+
+		$utm_label = self::utm_label( $utm );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$clash = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT id FROM {$wpdb->prefix}kivun_campaign_links WHERE campaign_id = %d AND utm_label = %s",
+				(int) $campaign->id,
+				$utm_label
+			)
+		);
+		if ( $clash ) {
+			return new \WP_Error( 'kivun_link_exists', __( 'המפרסם כבר בקמפיין.', 'kivun' ) );
+		}
+
+		$slug     = Kivun_Short_Links::slug_for_save( '', 0 );
+		$final    = self::build_url( $target, $utm );
+		$short    = Kivun_Short_Links::url_for( $slug );
+		$source   = self::campaign_promo_source( (int) $campaign->id );
+		$whatsapp = $source ? self::promo_for( $source, '' !== $short ? $short : $final ) : '';
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$ok = $wpdb->insert(
+			$wpdb->prefix . 'kivun_campaign_links',
+			array(
+				'campaign_id' => (int) $campaign->id,
+				'label'       => '' !== trim( $label ) ? $label : $utm['source'],
+				'target_url'  => $target,
+				'final_url'   => $final,
+				'utm_source'  => $utm['source'],
+				'utm_medium'  => $utm['medium'],
+				'utm_term'    => '',
+				'utm_content' => $utm['content'],
+				'utm_label'   => $utm_label,
+				'whatsapp'    => $whatsapp,
+				'slug'        => $slug,
+				'created_by'  => get_current_user_id(),
+			),
+			array( '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d' )
+		);
+		if ( false === $ok ) {
+			return new \WP_Error( 'kivun_link_failed', __( 'שמירת הקישור נכשלה.', 'kivun' ) );
+		}
+
+		return (int) $wpdb->insert_id;
 	}
 
 	/**
