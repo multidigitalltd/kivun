@@ -5443,8 +5443,10 @@ class Kivun_Content_Creator {
 
 		$campaigns   = Kivun_Campaigns::all();
 		$links_by_id = Kivun_Campaigns::links_by_campaign();
-		$link_counts = Kivun_Campaigns::link_lead_counts();
-		$camp_counts = Kivun_Campaigns::campaign_lead_counts();
+		// The fixed list of publishers, ticked into each campaign.
+		$kivun_publishers = Kivun_Publishers::all();
+		$link_counts      = Kivun_Campaigns::link_lead_counts();
+		$camp_counts      = Kivun_Campaigns::campaign_lead_counts();
 
 		// Targets: content created here, plus every published page.
 		$contents = get_posts(
@@ -5511,6 +5513,63 @@ class Kivun_Content_Creator {
 				<details class="kivun-cc-card kivun-camp-new">
 					<summary class="kivun-camp-summary"><?php esc_html_e( '+ קמפיין חדש', 'kivun' ); ?></summary>
 					<?php self::campaign_form( $contents, $pages ); ?>
+				</details>
+
+				<details class="kivun-cc-card kivun-camp-new kivun-pub-panel">
+					<summary class="kivun-camp-summary">
+						<?php
+						echo esc_html(
+							sprintf(
+								/* translators: %s: how many publishers are on the list. */
+								__( 'המפרסמים הקבועים (%s)', 'kivun' ),
+								number_format_i18n( count( $kivun_publishers ) )
+							)
+						);
+						?>
+					</summary>
+					<p class="kivun-field-hint"><?php esc_html_e( 'המפרסמים שהקמפיינים יוצאים דרכם בדרך כלל. בכל קמפיין מסמנים ✓ את מי שרוצים, וכל אחד מקבל קישור עם כל הפרטים, קישור קצר וההודעה של הקמפיין. עריכה או מחיקה כאן לא משנות קישורים שכבר נוצרו.', 'kivun' ); ?></p>
+					<?php if ( $kivun_publishers ) : ?>
+						<div class="kivun-cc-tablewrap">
+							<table class="kivun-cc-table kivun-pub-table">
+								<thead>
+									<tr>
+										<th scope="col"><?php esc_html_e( 'מפרסם', 'kivun' ); ?></th>
+										<th scope="col"><?php esc_html_e( 'מקור', 'kivun' ); ?></th>
+										<th scope="col"><?php esc_html_e( 'מדיום', 'kivun' ); ?></th>
+										<th scope="col"><?php esc_html_e( 'מזהה פרסום', 'kivun' ); ?></th>
+										<th scope="col"><span class="kivun-sr-only"><?php esc_html_e( 'פעולות', 'kivun' ); ?></span></th>
+									</tr>
+								</thead>
+								<tbody>
+								<?php foreach ( $kivun_publishers as $kivun_pub ) : ?>
+									<tr>
+										<td><strong><?php echo esc_html( (string) $kivun_pub->label ); ?></strong></td>
+										<td><code><?php echo esc_html( (string) $kivun_pub->utm_source ); ?></code></td>
+										<td><?php echo '' !== (string) $kivun_pub->utm_medium ? '<code>' . esc_html( (string) $kivun_pub->utm_medium ) . '</code>' : '<span class="kivun-muted">—</span>'; ?></td>
+										<td><?php echo '' !== (string) $kivun_pub->utm_content ? '<code>' . esc_html( (string) $kivun_pub->utm_content ) . '</code>' : '<span class="kivun-muted">—</span>'; ?></td>
+										<td>
+											<button type="button" class="kivun-cc-iconbtn kivun-edit-publisher" data-id="<?php echo esc_attr( (string) $kivun_pub->id ); ?>" title="<?php esc_attr_e( 'עריכת המפרסם', 'kivun' ); ?>">
+												<?php echo kivun_icon( 'edit' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static, escaped SVG. ?>
+												<span class="kivun-sr-only"><?php esc_html_e( 'עריכת המפרסם', 'kivun' ); ?></span>
+											</button>
+											<button type="button" class="kivun-cc-iconbtn kivun-cc-iconbtn--danger kivun-delete-publisher" data-id="<?php echo esc_attr( (string) $kivun_pub->id ); ?>" title="<?php esc_attr_e( 'הסרה מהרשימה — הקישורים שלו בקמפיינים נשארים', 'kivun' ); ?>">
+												<?php echo kivun_icon( 'trash' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static, escaped SVG. ?>
+												<span class="kivun-sr-only"><?php esc_html_e( 'הסרה מהרשימה', 'kivun' ); ?></span>
+											</button>
+										</td>
+									</tr>
+									<tr class="kivun-link-editrow" data-publisher-edit="<?php echo esc_attr( (string) $kivun_pub->id ); ?>" hidden>
+										<td colspan="5"><?php self::publisher_form( $kivun_pub ); ?></td>
+									</tr>
+								<?php endforeach; ?>
+								</tbody>
+							</table>
+						</div>
+					<?php endif; ?>
+					<details class="kivun-camp-addlink">
+						<summary class="kivun-camp-summary"><?php esc_html_e( '+ הוספת מפרסם לרשימה', 'kivun' ); ?></summary>
+						<?php self::publisher_form(); ?>
+					</details>
 				</details>
 			<?php endif; ?>
 
@@ -5863,9 +5922,23 @@ class Kivun_Content_Creator {
 							</div>
 						<?php endif; ?>
 
+						<?php if ( ! $kivun_read_only && $kivun_publishers ) : ?>
+						<details class="kivun-camp-addlink kivun-camp-frompub">
+							<summary class="kivun-camp-summary"><?php esc_html_e( '+ מפרסמים מהרשימה', 'kivun' ); ?></summary>
+							<form class="kivun-pubadd-form" data-campaign="<?php echo esc_attr( (string) $camp->id ); ?>">
+								<p class="kivun-field-hint"><?php esc_html_e( 'סמנו את המפרסמים, וכל אחד יקבל קישור בקמפיין עם כל הפרטים, קישור קצר וההודעה של הקמפיין.', 'kivun' ); ?></p>
+								<?php self::publisher_picks( $kivun_publishers, Kivun_Publishers::in_campaign( $kivun_publishers, $camp, $links ) ); ?>
+								<p class="kivun-error kivun-camp-error" style="display:none;color:var(--kivun-error)"></p>
+								<div class="kivun-form-actions">
+									<button type="submit" class="kivun-cc-btn kivun-cc-btn--sm"><?php esc_html_e( 'הוספה לקמפיין', 'kivun' ); ?></button>
+								</div>
+							</form>
+						</details>
+						<?php endif; ?>
+
 						<?php if ( ! $kivun_read_only ) : ?>
 						<details class="kivun-camp-addlink">
-							<summary class="kivun-camp-summary"><?php esc_html_e( '+ הוספת קישור למפרסם', 'kivun' ); ?></summary>
+							<summary class="kivun-camp-summary"><?php esc_html_e( '+ מפרסם חדש', 'kivun' ); ?></summary>
 							<?php self::campaign_link_form( $camp ); ?>
 						</details>
 						<?php endif; ?>
@@ -6092,12 +6165,94 @@ class Kivun_Content_Creator {
 				</div>
 			</div>
 
+			<?php
+			// The publishers, ticked as the campaign is made: each becomes a
+			// link under it with everything filled in.
+			$kivun_list = $editing ? array() : Kivun_Publishers::all();
+			?>
+			<?php if ( $kivun_list ) : ?>
+				<div class="kivun-pub-pick-row">
+					<label class="kivun-cc-sub"><?php esc_html_e( 'מפרסמים לקמפיין', 'kivun' ); ?></label>
+					<p class="kivun-field-hint"><?php esc_html_e( 'סמנו את המפרסמים שבקמפיין הזה. לכל אחד ייווצר קישור עם כל הפרטים וקישור קצר. מפרסם שאינו ברשימה אפשר להוסיף בתוך הקמפיין, אחרי שנוצר.', 'kivun' ); ?></p>
+					<?php self::publisher_picks( $kivun_list ); ?>
+				</div>
+			<?php endif; ?>
+
 			<p class="kivun-error kivun-camp-error" style="display:none;color:var(--kivun-error)"></p>
 
 			<div class="kivun-form-actions">
 				<button type="submit" class="kivun-cc-btn <?php echo $editing ? 'kivun-cc-btn--sm' : ''; ?>">
 					<?php echo $editing ? esc_html__( 'שמירת השינויים', 'kivun' ) : esc_html__( 'יצירת הקמפיין', 'kivun' ); ?>
 				</button>
+			</div>
+		</form>
+		<?php
+	}
+
+	/**
+	 * The publishers of the list as boxes to tick.
+	 *
+	 * @param array<int,object> $publishers The list.
+	 * @param array<int,bool>   $in         Ids already in the campaign: shown ticked and fixed.
+	 * @return void
+	 */
+	private static function publisher_picks( array $publishers, array $in = array() ): void {
+		?>
+		<div class="kivun-pub-picks">
+			<?php foreach ( $publishers as $kivun_pub ) : ?>
+				<?php
+				$kivun_is_in = isset( $in[ (int) $kivun_pub->id ] );
+				$kivun_utm   = implode( ' / ', array_filter( array( (string) $kivun_pub->utm_source, (string) $kivun_pub->utm_medium, (string) $kivun_pub->utm_content ) ) );
+				?>
+				<label class="kivun-cc-check kivun-pub-pick<?php echo $kivun_is_in ? ' is-in' : ''; ?>">
+					<input type="checkbox" class="kivun-pub-box" value="<?php echo esc_attr( (string) $kivun_pub->id ); ?>" <?php echo $kivun_is_in ? 'checked disabled' : ''; ?>>
+					<span>
+						<span class="kivun-pub-pick__name"><?php echo esc_html( (string) $kivun_pub->label ); ?></span>
+						<span class="kivun-pub-pick__utm" dir="ltr"><?php echo esc_html( $kivun_utm ); ?></span>
+						<?php if ( $kivun_is_in ) : ?>
+							<span class="kivun-pub-pick__in"><?php esc_html_e( 'כבר בקמפיין', 'kivun' ); ?></span>
+						<?php endif; ?>
+					</span>
+				</label>
+			<?php endforeach; ?>
+		</div>
+		<?php
+	}
+
+	/**
+	 * The form that adds a publisher to the list, or edits one.
+	 *
+	 * @param object|null $publisher The publisher being edited, or null to add one.
+	 * @return void
+	 */
+	private static function publisher_form( $publisher = null ): void {
+		$editing = null !== $publisher;
+		?>
+		<form class="kivun-publisher-form" <?php echo $editing ? 'data-id="' . esc_attr( (string) $publisher->id ) . '"' : ''; ?>>
+			<div class="kivun-form-grid">
+				<div class="kivun-form-row">
+					<label><?php esc_html_e( 'שם המפרסם', 'kivun' ); ?></label>
+					<input type="text" class="kivun-cc-input kivun-pub-label" value="<?php echo $editing ? esc_attr( (string) $publisher->label ) : ''; ?>" placeholder="<?php esc_attr_e( 'למשל: קבוצת הורים בבית שמש', 'kivun' ); ?>">
+				</div>
+				<div class="kivun-form-row">
+					<label><?php esc_html_e( 'מקור *', 'kivun' ); ?></label>
+					<input type="text" class="kivun-cc-input kivun-pub-source" list="kivun-camp-sources" dir="ltr" value="<?php echo $editing ? esc_attr( (string) $publisher->utm_source ) : ''; ?>" placeholder="<?php esc_attr_e( 'למשל: whatsapp', 'kivun' ); ?>">
+					<p class="kivun-field-hint"><code>utm_source</code></p>
+				</div>
+				<div class="kivun-form-row">
+					<label><?php esc_html_e( 'מדיום', 'kivun' ); ?></label>
+					<input type="text" class="kivun-cc-input kivun-pub-medium" list="kivun-camp-mediums" dir="ltr" value="<?php echo $editing ? esc_attr( (string) $publisher->utm_medium ) : ''; ?>" placeholder="<?php esc_attr_e( 'למשל: group', 'kivun' ); ?>">
+					<p class="kivun-field-hint"><code>utm_medium</code></p>
+				</div>
+				<div class="kivun-form-row">
+					<label><?php esc_html_e( 'מזהה פרסום', 'kivun' ); ?></label>
+					<input type="text" class="kivun-cc-input kivun-pub-content" dir="ltr" value="<?php echo $editing ? esc_attr( (string) $publisher->utm_content ) : ''; ?>" placeholder="<?php esc_attr_e( 'למשל: beit-shemesh', 'kivun' ); ?>">
+					<p class="kivun-field-hint"><code>utm_content</code> — <?php esc_html_e( 'כדי להבדיל בין שני מפרסמים באותו מקור.', 'kivun' ); ?></p>
+				</div>
+			</div>
+			<p class="kivun-error kivun-camp-error" style="display:none;color:var(--kivun-error)"></p>
+			<div class="kivun-form-actions">
+				<button type="submit" class="kivun-cc-btn kivun-cc-btn--sm"><?php echo $editing ? esc_html__( 'שמירת השינויים', 'kivun' ) : esc_html__( 'הוספה לרשימה', 'kivun' ); ?></button>
 			</div>
 		</form>
 		<?php
@@ -6199,6 +6354,13 @@ class Kivun_Content_Creator {
 				<input type="text" class="kivun-cc-input kivun-camp-result" dir="ltr" readonly data-target="<?php echo esc_url( $target ); ?>" value="<?php echo $editing ? esc_url( (string) $link->final_url ) : ''; ?>" placeholder="<?php esc_attr_e( 'מלאו מקור…', 'kivun' ); ?>">
 				<button type="button" class="kivun-cc-btn kivun-cc-btn--sm kivun-cc-btn--ghost kivun-camp-copy"><?php esc_html_e( 'העתקה', 'kivun' ); ?></button>
 			</div>
+
+			<?php if ( ! $editing ) : ?>
+				<label class="kivun-cc-check kivun-link-remember-row">
+					<input type="checkbox" class="kivun-link-remember" checked>
+					<span><?php esc_html_e( 'לשמור את המפרסם ברשימה הקבועה, לקמפיינים הבאים', 'kivun' ); ?></span>
+				</label>
+			<?php endif; ?>
 
 			<div class="kivun-cc-wa kivun-link-wa" <?php echo self::is_agency() ? 'hidden' : ''; ?>>
 				<label class="kivun-cc-sub"><?php esc_html_e( 'הודעה לוואטסאפ למפרסם הזה', 'kivun' ); ?></label>

@@ -45,6 +45,7 @@ class Kivun_Core {
 		Kivun_Lead_Capture::init();
 		Kivun_Utm::init();
 		Kivun_Campaigns::init();
+		Kivun_Publishers::init();
 		Kivun_Short_Links::init();
 		Kivun_Mercaz::init();
 		Kivun_Mercaz_Sync::init();
@@ -134,6 +135,7 @@ class Kivun_Core {
 			'class-kivun-lead-capture',
 			'class-kivun-utm',
 			'class-kivun-campaigns',
+			'class-kivun-publishers',
 			'class-kivun-short-links',
 			'class-kivun-mercaz',
 			'class-kivun-mercaz-sync',
@@ -493,6 +495,7 @@ class Kivun_Core {
 					'renew_prompt'                  => __( 'תאריך סגירה חדש למשרה (YYYY-MM-DD):', 'kivun' ),
 					'confirm_delete_campaign'       => __( 'למחוק את הקמפיין וכל הקישורים שתחתיו? הפניות שהגיעו דרכם יישמרו.', 'kivun' ),
 					'confirm_delete_link'           => __( 'למחוק את הקישור? הפניות שהגיעו דרכו יישמרו.', 'kivun' ),
+					'confirm_delete_publisher'      => __( 'להסיר את המפרסם מהרשימה? הקישורים שלו בקמפיינים שכבר נוצרו יישארו ויעבדו.', 'kivun' ),
 					'confirm_replace_whatsapp'      => __( 'כבר יש הודעה בתיבה. ליצור אותה מחדש ולהחליף את מה שכתוב?', 'kivun' ),
 					'confirm_new_campaign_whatsapp' => __( 'ליצור הודעה חדשה? אחרי השמירה היא תחליף את ההודעה אצל כל המפרסמים בקמפיין, כל אחד עם הקישור שלו.', 'kivun' ),
 					'wa_from_fields'                => __( 'נוצר מהשדות (ללא AI)', 'kivun' ),

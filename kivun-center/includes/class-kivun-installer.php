@@ -388,6 +388,26 @@ class Kivun_Installer {
 		"
 		);
 
+		// The publishers a campaign is usually spread through, kept once so
+		// each campaign picks them rather than typing them in again
+		// (Kivun_Publishers). A link copies what it needs when it is made;
+		// nothing here is read back by a link afterwards.
+		dbDelta(
+			"
+			CREATE TABLE IF NOT EXISTS {$wpdb->prefix}kivun_publishers (
+				id          bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+				label       varchar(191)        NOT NULL DEFAULT '',
+				utm_source  varchar(100)        NOT NULL DEFAULT '',
+				utm_medium  varchar(100)        NOT NULL DEFAULT '',
+				utm_content varchar(150)        NOT NULL DEFAULT '',
+				created_by  bigint(20) UNSIGNED NOT NULL DEFAULT 0,
+				created_at  datetime            NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				PRIMARY KEY (id),
+				KEY utm_source (utm_source)
+			) $collate;
+		"
+		);
+
 		dbDelta(
 			"
 			CREATE TABLE IF NOT EXISTS {$wpdb->prefix}kivun_phone_numbers (
