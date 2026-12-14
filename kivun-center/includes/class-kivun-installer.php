@@ -46,6 +46,7 @@ class Kivun_Installer {
 		// nothing to do.
 		self::backfill_short_codes();
 		self::unify_campaign_promos();
+		self::import_publishers();
 
 		update_option( 'kivun_db_version', KIVUN_VERSION );
 	}
@@ -77,6 +78,8 @@ class Kivun_Installer {
 			self::clean_stored_promos();
 			// After both above: it reads the short codes and the cleaned text.
 			self::unify_campaign_promos();
+			// After create_tables(), which makes the list's table.
+			self::import_publishers();
 			self::add_roles();
 			// Rewrite slugs may change between versions (e.g. landing pages) —
 			// flush once after the post types register on `init`.
@@ -768,6 +771,27 @@ class Kivun_Installer {
 		Kivun_Campaigns::unify_promos();
 
 		update_option( 'kivun_promos_unified', 1 );
+	}
+
+	/**
+	 * Start the fixed list of publishers from the campaigns' links, so the
+	 * publishers already used are on it without being typed in again.
+	 *
+	 * Once: after this the list is the client's, and running it again would
+	 * bring back a publisher somebody removed from it.
+	 *
+	 * @return void
+	 */
+	private static function import_publishers(): void {
+		if ( get_option( 'kivun_publishers_imported' ) ) {
+			return;
+		}
+
+		require_once KIVUN_DIR . 'includes/class-kivun-campaigns.php';
+		require_once KIVUN_DIR . 'includes/class-kivun-publishers.php';
+		Kivun_Publishers::import_from_links();
+
+		update_option( 'kivun_publishers_imported', 1 );
 	}
 
 	/**

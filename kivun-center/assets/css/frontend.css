@@ -4493,6 +4493,8 @@ td.kivun-cc-rowactions > form > * {
 .kivun-pub-pick.is-in:hover { border-color: var(--kivun-border); background: transparent; }
 .kivun-pub-pick-row { margin-top: .4rem; }
 .kivun-link-remember-row { margin-top: .9rem; font-weight: 400; }
+/* Publishers a save could not add, shown after its reload. */
+.kivun-camp-notice { margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--kivun-error); border-radius: 12px; color: var(--kivun-error); font-size: 15px; line-height: 1.5; }
 
 /* The promo that travels with one publisher's link. */
 .kivun-link-wa { margin-top: .9rem; border-top: 1px dashed var(--cc-line); padding-top: .8rem; }
