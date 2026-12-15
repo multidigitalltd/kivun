@@ -5355,6 +5355,62 @@ class Kivun_Content_Creator {
 			</details>
 
 			<?php
+			// The newspapers a campaign is printed in. Ticked on the campaign,
+			// each is given a free number from the pool above for a month.
+			$kivun_papers = Kivun_Newspapers::all();
+			?>
+			<details class="kivun-cc-card kivun-camp-new kivun-pub-panel kivun-paper-panel">
+				<summary class="kivun-camp-summary">
+					<?php
+					echo esc_html(
+						sprintf(
+							/* translators: %s: how many newspapers are on the list. */
+							__( 'העיתונים (%s)', 'kivun' ),
+							number_format_i18n( count( $kivun_papers ) )
+						)
+					);
+					?>
+				</summary>
+				<p class="kivun-field-hint"><?php esc_html_e( 'העיתונים שהקמפיינים מתפרסמים בהם. בקמפיין מסמנים ✓ את העיתונים, וכל אחד מקבל מספר פנוי מהמאגר לחודש. אחרי חודש המספר חוזר להיות פנוי. עריכה או מחיקה כאן לא משנות מספרים שכבר שויכו.', 'kivun' ); ?></p>
+				<?php if ( $kivun_papers ) : ?>
+					<div class="kivun-cc-tablewrap">
+						<table class="kivun-cc-table kivun-pub-table">
+							<thead>
+								<tr>
+									<th scope="col"><?php esc_html_e( 'עיתון', 'kivun' ); ?></th>
+									<th scope="col"><span class="kivun-sr-only"><?php esc_html_e( 'פעולות', 'kivun' ); ?></span></th>
+								</tr>
+							</thead>
+							<tbody>
+							<?php foreach ( $kivun_papers as $kivun_paper ) : ?>
+								<tr>
+									<td><strong><?php echo esc_html( (string) $kivun_paper->label ); ?></strong></td>
+									<td>
+										<button type="button" class="kivun-cc-iconbtn kivun-edit-newspaper" data-id="<?php echo esc_attr( (string) $kivun_paper->id ); ?>" title="<?php esc_attr_e( 'עריכת העיתון', 'kivun' ); ?>">
+											<?php echo kivun_icon( 'edit' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static, escaped SVG. ?>
+											<span class="kivun-sr-only"><?php esc_html_e( 'עריכת העיתון', 'kivun' ); ?></span>
+										</button>
+										<button type="button" class="kivun-cc-iconbtn kivun-cc-iconbtn--danger kivun-delete-newspaper" data-id="<?php echo esc_attr( (string) $kivun_paper->id ); ?>" title="<?php esc_attr_e( 'הסרה מהרשימה — המספרים שכבר שויכו לו נשארים', 'kivun' ); ?>">
+											<?php echo kivun_icon( 'trash' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static, escaped SVG. ?>
+											<span class="kivun-sr-only"><?php esc_html_e( 'הסרה מהרשימה', 'kivun' ); ?></span>
+										</button>
+									</td>
+								</tr>
+								<tr class="kivun-link-editrow" data-newspaper-edit="<?php echo esc_attr( (string) $kivun_paper->id ); ?>" hidden>
+									<td colspan="2"><?php self::newspaper_form( $kivun_paper ); ?></td>
+								</tr>
+							<?php endforeach; ?>
+							</tbody>
+						</table>
+					</div>
+				<?php endif; ?>
+				<details class="kivun-camp-addlink">
+					<summary class="kivun-camp-summary"><?php esc_html_e( '+ הוספת עיתון לרשימה', 'kivun' ); ?></summary>
+					<?php self::newspaper_form(); ?>
+				</details>
+			</details>
+
+			<?php
 			// Folded away: this is set up once, when the switchboard is
 			// connected, and then never touched again — while the numbers and
 			// their assignments above it are the daily work.
@@ -5445,8 +5501,11 @@ class Kivun_Content_Creator {
 		$links_by_id = Kivun_Campaigns::links_by_campaign();
 		// The fixed list of publishers, ticked into each campaign.
 		$kivun_publishers = Kivun_Publishers::all();
-		$link_counts      = Kivun_Campaigns::link_lead_counts();
-		$camp_counts      = Kivun_Campaigns::campaign_lead_counts();
+		// And the newspapers, given numbers — for whoever manages the numbers.
+		$kivun_papers = Kivun_Newspapers::can_manage() ? Kivun_Newspapers::all() : array();
+		$kivun_today  = wp_date( 'Y-m-d' );
+		$link_counts  = Kivun_Campaigns::link_lead_counts();
+		$camp_counts  = Kivun_Campaigns::campaign_lead_counts();
 
 		// Targets: content created here, plus every published page.
 		$contents = get_posts(
@@ -5903,9 +5962,9 @@ class Kivun_Content_Creator {
 											$kivun_over = '' !== $kivun_ends && $kivun_ends < gmdate( 'Y-m-d' );
 											?>
 											<td>
-												<?php echo esc_html( kivun_local_date( (string) $kivun_assign->starts_on ) ); ?>
+												<?php echo esc_html( kivun_local_date( (string) $kivun_assign->starts_on, 'd/m/Y' ) ); ?>
 												<?php if ( '' !== $kivun_ends ) : ?>
-													– <?php echo esc_html( kivun_local_date( $kivun_ends ) ); ?>
+													– <?php echo esc_html( kivun_local_date( $kivun_ends, 'd/m/Y' ) ); ?>
 												<?php endif; ?>
 												<?php if ( $kivun_over ) : ?>
 													<br><span class="kivun-cc-badge kivun-camp-ended"><?php esc_html_e( 'הסתיים', 'kivun' ); ?></span>
@@ -5931,6 +5990,21 @@ class Kivun_Content_Creator {
 								<p class="kivun-error kivun-camp-error" style="display:none;color:var(--kivun-error)"></p>
 								<div class="kivun-form-actions">
 									<button type="submit" class="kivun-cc-btn kivun-cc-btn--sm"><?php esc_html_e( 'הוספה לקמפיין', 'kivun' ); ?></button>
+								</div>
+							</form>
+						</details>
+						<?php endif; ?>
+
+						<?php if ( ! $kivun_read_only && $kivun_papers ) : ?>
+						<details class="kivun-camp-addlink kivun-camp-frompaper">
+							<summary class="kivun-camp-summary"><?php esc_html_e( '+ עיתונים מהרשימה', 'kivun' ); ?></summary>
+							<form class="kivun-paperadd-form" data-campaign="<?php echo esc_attr( (string) $camp->id ); ?>">
+								<p class="kivun-field-hint"><?php esc_html_e( 'סמנו את העיתונים, וכל אחד יקבל מספר פנוי מהמאגר לחודש מהתאריך שבחרתם.', 'kivun' ); ?></p>
+								<?php self::newspaper_picks( $kivun_papers, Kivun_Newspapers::in_campaign( $kivun_papers, $kivun_camp_numbers, $kivun_today ) ); ?>
+								<?php self::newspaper_start( $kivun_today ); ?>
+								<p class="kivun-error kivun-camp-error" style="display:none;color:var(--kivun-error)"></p>
+								<div class="kivun-form-actions">
+									<button type="submit" class="kivun-cc-btn kivun-cc-btn--sm"><?php esc_html_e( 'שיוך מספרים', 'kivun' ); ?></button>
 								</div>
 							</form>
 						</details>
@@ -6178,6 +6252,19 @@ class Kivun_Content_Creator {
 				</div>
 			<?php endif; ?>
 
+			<?php
+			// And the newspapers it is printed in, each given a free number.
+			$kivun_paper_list = ! $editing && Kivun_Newspapers::can_manage() ? Kivun_Newspapers::all() : array();
+			?>
+			<?php if ( $kivun_paper_list ) : ?>
+				<div class="kivun-pub-pick-row">
+					<label class="kivun-cc-sub"><?php esc_html_e( 'עיתונים לקמפיין', 'kivun' ); ?></label>
+					<p class="kivun-field-hint"><?php esc_html_e( 'סמנו את העיתונים שהקמפיין מתפרסם בהם. כל אחד יקבל מספר פנוי מהמאגר לחודש, ואחרי חודש המספר חוזר להיות פנוי. המספרים יופיעו בכרטיס הקמפיין.', 'kivun' ); ?></p>
+					<?php self::newspaper_picks( $kivun_paper_list ); ?>
+					<?php self::newspaper_start( wp_date( 'Y-m-d' ) ); ?>
+				</div>
+			<?php endif; ?>
+
 			<p class="kivun-error kivun-camp-error" style="display:none;color:var(--kivun-error)"></p>
 
 			<div class="kivun-form-actions">
@@ -6216,6 +6303,71 @@ class Kivun_Content_Creator {
 				</label>
 			<?php endforeach; ?>
 		</div>
+		<?php
+	}
+
+	/**
+	 * The newspapers of the list as boxes to tick.
+	 *
+	 * @param array<int,object> $papers The list.
+	 * @param array<int,bool>   $in     Ids that already have a number in the campaign: shown ticked and fixed.
+	 * @return void
+	 */
+	private static function newspaper_picks( array $papers, array $in = array() ): void {
+		?>
+		<div class="kivun-pub-picks">
+			<?php foreach ( $papers as $kivun_paper ) : ?>
+				<?php $kivun_is_in = isset( $in[ (int) $kivun_paper->id ] ); ?>
+				<label class="kivun-cc-check kivun-pub-pick<?php echo $kivun_is_in ? ' is-in' : ''; ?>">
+					<input type="checkbox" class="kivun-paper-box" value="<?php echo esc_attr( (string) $kivun_paper->id ); ?>" <?php echo $kivun_is_in ? 'checked disabled' : ''; ?>>
+					<span>
+						<span class="kivun-pub-pick__name"><?php echo esc_html( (string) $kivun_paper->label ); ?></span>
+						<?php if ( $kivun_is_in ) : ?>
+							<span class="kivun-pub-pick__in"><?php esc_html_e( 'כבר יש מספר בקמפיין', 'kivun' ); ?></span>
+						<?php endif; ?>
+					</span>
+				</label>
+			<?php endforeach; ?>
+		</div>
+		<?php
+	}
+
+	/**
+	 * The date the newspapers' month starts on.
+	 *
+	 * @param string $today Y-m-d, the default.
+	 * @return void
+	 */
+	private static function newspaper_start( string $today ): void {
+		?>
+		<div class="kivun-paper-start">
+			<label class="kivun-cc-sub"><?php esc_html_e( 'המספרים פעילים החל מ־', 'kivun' ); ?></label>
+			<input type="date" class="kivun-cc-input kivun-paper-from" dir="ltr" value="<?php echo esc_attr( $today ); ?>">
+			<p class="kivun-field-hint"><?php esc_html_e( 'לחודש מהתאריך הזה. אפשר להאריך או לקצר בלשונית „טלפונים”.', 'kivun' ); ?></p>
+		</div>
+		<?php
+	}
+
+	/**
+	 * The form that adds a newspaper to the list, or renames one.
+	 *
+	 * @param object|null $paper The newspaper being edited, or null to add one.
+	 * @return void
+	 */
+	private static function newspaper_form( $paper = null ): void {
+		$editing = null !== $paper;
+		?>
+		<form class="kivun-newspaper-form" <?php echo $editing ? 'data-id="' . esc_attr( (string) $paper->id ) . '"' : ''; ?>>
+			<div class="kivun-form-row">
+				<label><?php esc_html_e( 'שם העיתון *', 'kivun' ); ?></label>
+				<input type="text" class="kivun-cc-input kivun-paper-label" maxlength="100" value="<?php echo $editing ? esc_attr( (string) $paper->label ) : ''; ?>" placeholder="<?php esc_attr_e( 'למשל: המודיע', 'kivun' ); ?>">
+				<p class="kivun-field-hint"><?php esc_html_e( 'השם הזה יופיע כמדיה בשיחות ובדוח הטלפונים.', 'kivun' ); ?></p>
+			</div>
+			<p class="kivun-error kivun-camp-error" style="display:none;color:var(--kivun-error)"></p>
+			<div class="kivun-form-actions">
+				<button type="submit" class="kivun-cc-btn kivun-cc-btn--sm"><?php echo $editing ? esc_html__( 'שמירת השינויים', 'kivun' ) : esc_html__( 'הוספה לרשימה', 'kivun' ); ?></button>
+			</div>
+		</form>
 		<?php
 	}
 

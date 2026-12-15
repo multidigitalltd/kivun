@@ -964,6 +964,24 @@ class Kivun_Phones {
 		// the number was for. Now that it is known, credit them. Runs for an
 		// edit too: widening the dates picks up the calls the old period left
 		// out.
+		self::credit_calls( $assignment_id, $number_id, $starts, $ends );
+
+		wp_send_json_success( array( 'message' => __( 'השיוך נשמר.', 'kivun' ) ) );
+	}
+
+	/**
+	 * Credit to an assignment the calls its number took in its dates that no
+	 * assignment had yet — calls that came in before anyone said what the
+	 * number was for.
+	 *
+	 * @param int    $assignment_id The assignment.
+	 * @param int    $number_id     Its number.
+	 * @param string $starts        Y-m-d.
+	 * @param string $ends          Y-m-d, or '' for open-ended.
+	 * @return void
+	 */
+	public static function credit_calls( int $assignment_id, int $number_id, string $starts, string $ends ): void {
+		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$wpdb->query(
 			$wpdb->prepare(
@@ -978,8 +996,6 @@ class Kivun_Phones {
 				'' !== $ends ? $ends : '9999-12-31'
 			)
 		);
-
-		wp_send_json_success( array( 'message' => __( 'השיוך נשמר.', 'kivun' ) ) );
 	}
 
 	/**

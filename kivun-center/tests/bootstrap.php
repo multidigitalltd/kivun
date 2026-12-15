@@ -164,6 +164,7 @@ final class Kivun_Test_State {
 			$GLOBALS['wpdb']->results_handler = null;
 			$GLOBALS['wpdb']->col_handler     = null;
 			$GLOBALS['wpdb']->insert_id       = 0;
+			$GLOBALS['wpdb']->queries         = array();
 		}
 		self::$timezone   = 'Asia/Jerusalem';
 		self::$current_post = 0;
@@ -1629,6 +1630,24 @@ class Kivun_Test_Wpdb {
 		unset( $format, $where_format );
 		Kivun_Test_State::$updates[] = compact( 'table', 'data', 'where' );
 		return 1;
+	}
+
+	/**
+	 * Statements run through query(), in order.
+	 *
+	 * @var array<int,string>
+	 */
+	public array $queries = array();
+
+	/**
+	 * Record a statement; nothing is affected.
+	 *
+	 * @param string $sql The statement.
+	 * @return int
+	 */
+	public function query( string $sql ): int {
+		$this->queries[] = $sql;
+		return 0;
 	}
 }
 

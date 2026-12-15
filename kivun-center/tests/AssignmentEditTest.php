@@ -94,8 +94,15 @@ final class AssignmentEditTest extends TestCase {
 	public function test_calls_that_entered_the_period_are_credited(): void {
 		$body = $this->handler();
 
-		$credit = (int) strpos( $body, 'WHERE number_id = %d AND assignment_id = 0' );
+		// The pass is shared with the numbers given to newspapers (2.67.0),
+		// so the handler calls it rather than holding the statement.
+		$src    = (string) file_get_contents( KIVUN_DIR . 'includes/class-kivun-phones.php' );
+		$helper = substr( $src, (int) strpos( $src, 'public static function credit_calls' ) );
+		$this->assertStringContainsString( 'WHERE number_id = %d AND assignment_id = 0', substr( $helper, 0, (int) strpos( $helper, '	}' ) ) );
+
+		$credit = strpos( $body, 'self::credit_calls( $assignment_id, $number_id, $starts, $ends );' );
 		$this->assertNotFalse( $credit, 'the crediting pass moved' );
+		$credit = (int) $credit;
 
 		$branch = (int) strpos( $body, 'if ( $assignment_id ) {' );
 		$close  = (int) strpos( $body, '$assignment_id = (int) $wpdb->insert_id;' );
