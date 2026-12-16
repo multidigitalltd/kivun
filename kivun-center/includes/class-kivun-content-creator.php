@@ -6642,47 +6642,37 @@ class Kivun_Content_Creator {
 	}
 
 	/**
-	 * Render the leads / registrations CRM on the front end: the same data and
-	 * inline editing as the wp-admin page, so managing enquiries never requires
-	 * opening wp-admin.
+	 * What the leads table's filters ask for, read from a request, and the
+	 * WHERE conditions that ask it.
 	 *
-	 * @param string $page_url The current page URL (filters post back here).
-	 * @return void
+	 * One place, because two read them: the table, and the export behind its
+	 * button. The export used to be handed the content filter alone, so a
+	 * table cut to one city, one status or one week downloaded as every lead
+	 * of that content — read as the screen, and nothing in the file said
+	 * otherwise. The Holland questionnaire is left to the caller: the table
+	 * never shows it, and the export decides by the type it was asked for.
+	 *
+	 * @param array<string,mixed> $query The request, unslashed.
+	 * @return array{content:array<int,int>,type:array<int,string>,status:array<int,string>,gender:array<int,string>,city:array<int,string>,city_other:array<int,string>,search:string,from:string,to:string,scope:array<int,int>,stored_cities:array<string,int>,conds:array<int,string>}
 	 */
-	private static function front_leads( string $page_url ): void {
+	public static function lead_filters( array $query ): array {
 		global $wpdb;
 
-		// Two lists, because the filter and the rows are asking different
-		// things. A row's control offers what a person may decide; the filter
-		// also has to name the leads nobody has decided anything about, which
-		// is not a status but a question about the absence of one.
-		$statuses        = Kivun_Admin::reg_statuses();
-		$filter_statuses = Kivun_Admin::filter_statuses();
-		$type_labels     = Kivun_Admin::reg_type_labels();
+		$type_labels = Kivun_Admin::reg_type_labels();
 
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only listing filters.
 		// Several at once, because a question is usually about more than one
 		// of them: the leads from two courses, or from three towns. Read as a
 		// list even when one arrives, so the rest of the code has one shape
-		// to handle. phpcs cannot see the per-value sanitising inside.
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		$content_filter = self::filter_ids( wp_unslash( $_GET['kivun_content'] ?? array() ) );
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized per value in filter_values().
-		$type_filter = self::filter_values( wp_unslash( $_GET['kivun_ltype'] ?? array() ) );
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized per value in filter_values().
-		$status_filter = self::filter_values( wp_unslash( $_GET['kivun_lstatus'] ?? array() ) );
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized per value in filter_values().
-		$gender_filter = self::filter_values( wp_unslash( $_GET['kivun_lgender'] ?? array() ) );
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized per value in filter_values().
-		$city_filter = self::filter_values( wp_unslash( $_GET['kivun_lcity'] ?? array() ) );
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized per value in filter_values().
-		$city_other_filter = self::filter_values( wp_unslash( $_GET['kivun_lcity_other'] ?? array() ) );
-		$search            = isset( $_GET['kivun_ls'] ) ? sanitize_text_field( wp_unslash( $_GET['kivun_ls'] ) ) : '';
-		$per_page          = isset( $_GET['kivun_lpp'] ) ? absint( wp_unslash( $_GET['kivun_lpp'] ) ) : 25;
-		$paged             = isset( $_GET['kivun_lpaged'] ) ? max( 1, absint( wp_unslash( $_GET['kivun_lpaged'] ) ) ) : 1;
-		$date_from         = isset( $_GET['kivun_lfrom'] ) ? sanitize_text_field( wp_unslash( $_GET['kivun_lfrom'] ) ) : '';
-		$date_to           = isset( $_GET['kivun_lto'] ) ? sanitize_text_field( wp_unslash( $_GET['kivun_lto'] ) ) : '';
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		// to handle. Each value is sanitised inside filter_ids() / filter_values().
+		$content_filter    = self::filter_ids( $query['kivun_content'] ?? array() );
+		$type_filter       = self::filter_values( $query['kivun_ltype'] ?? array() );
+		$status_filter     = self::filter_values( $query['kivun_lstatus'] ?? array() );
+		$gender_filter     = self::filter_values( $query['kivun_lgender'] ?? array() );
+		$city_filter       = self::filter_values( $query['kivun_lcity'] ?? array() );
+		$city_other_filter = self::filter_values( $query['kivun_lcity_other'] ?? array() );
+		$search            = isset( $query['kivun_ls'] ) ? sanitize_text_field( (string) $query['kivun_ls'] ) : '';
+		$date_from         = isset( $query['kivun_lfrom'] ) ? sanitize_text_field( (string) $query['kivun_lfrom'] ) : '';
+		$date_to           = isset( $query['kivun_lto'] ) ? sanitize_text_field( (string) $query['kivun_lto'] ) : '';
 
 		$date_from = self::valid_date( $date_from );
 		$date_to   = self::valid_date( $date_to );
@@ -6692,21 +6682,14 @@ class Kivun_Content_Creator {
 			list( $date_from, $date_to ) = array( $date_to, $date_from );
 		}
 
-		if ( ! in_array( $per_page, array( 25, 50, 100, 200 ), true ) ) {
-			$per_page = 25;
-		}
-
-		// Worked out once and kept, because the export button below is built
-		// from the same list. It used to carry the chosen contents as they
-		// came, so the table counted a whole piece of content and the
-		// spreadsheet held whatever had been filed against the single post
-		// that was named. Reported from the live site: thirty-five enquiries
-		// on screen, one in the file.
+		// The chosen contents widened to the posts filed under them. It used
+		// to be the chosen contents as they came, so the table counted a
+		// whole piece of content and the spreadsheet held whatever had been
+		// filed against the single post that was named. Reported from the
+		// live site: thirty-five enquiries on screen, one in the file.
 		$content_scope = self::content_scope( $content_filter );
 
-		// The Holland questionnaire's participants are managed on a
-		// dashboard of their own ([kivun_holland_dashboard]), not here.
-		$conds = array( "r.type <> 'holland'" );
+		$conds = array();
 		if ( $content_scope ) {
 			$conds[] = 'r.course_id IN ( ' . implode( ', ', $content_scope ) . ' )';
 		}
@@ -6754,7 +6737,6 @@ class Kivun_Content_Creator {
 		foreach ( $stored_rows as $stored_row ) {
 			$stored_cities[ (string) $stored_row->city ] = (int) $stored_row->n;
 		}
-		$city_state = Kivun_Cities::filter_state( $city_filter, $city_other_filter );
 
 		if ( $city_filter || $city_other_filter ) {
 			// The filter offers the forms' list, and a city on it takes every
@@ -6790,7 +6772,70 @@ class Kivun_Content_Creator {
 		if ( '' !== $date_to ) {
 			$conds[] = $wpdb->prepare( 'r.created_at <= %s', $date_to . ' 23:59:59' );
 		}
-		$where = $conds ? 'WHERE ' . implode( ' AND ', $conds ) : '';
+
+		return array(
+			'content'       => $content_filter,
+			'type'          => $type_filter,
+			'status'        => $status_filter,
+			'gender'        => $gender_filter,
+			'city'          => $city_filter,
+			'city_other'    => $city_other_filter,
+			'search'        => $search,
+			'from'          => $date_from,
+			'to'            => $date_to,
+			'scope'         => $content_scope,
+			'stored_cities' => $stored_cities,
+			'conds'         => $conds,
+		);
+	}
+
+	/**
+	 * Render the leads / registrations CRM on the front end: the same data and
+	 * inline editing as the wp-admin page, so managing enquiries never requires
+	 * opening wp-admin.
+	 *
+	 * @param string $page_url The current page URL (filters post back here).
+	 * @return void
+	 */
+	private static function front_leads( string $page_url ): void {
+		global $wpdb;
+
+		// Two lists, because the filter and the rows are asking different
+		// things. A row's control offers what a person may decide; the filter
+		// also has to name the leads nobody has decided anything about, which
+		// is not a status but a question about the absence of one.
+		$statuses        = Kivun_Admin::reg_statuses();
+		$filter_statuses = Kivun_Admin::filter_statuses();
+		$type_labels     = Kivun_Admin::reg_type_labels();
+
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only listing filters.
+		$per_page = isset( $_GET['kivun_lpp'] ) ? absint( wp_unslash( $_GET['kivun_lpp'] ) ) : 25;
+		$paged    = isset( $_GET['kivun_lpaged'] ) ? max( 1, absint( wp_unslash( $_GET['kivun_lpaged'] ) ) ) : 1;
+		// Read in lead_filters(), which the export reads them with too: the
+		// button below carries the same filters, so the file is the table.
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized per value in lead_filters().
+		$filters = self::lead_filters( wp_unslash( $_GET ) );
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+		$content_filter    = $filters['content'];
+		$type_filter       = $filters['type'];
+		$status_filter     = $filters['status'];
+		$gender_filter     = $filters['gender'];
+		$city_filter       = $filters['city'];
+		$city_other_filter = $filters['city_other'];
+		$search            = $filters['search'];
+		$date_from         = $filters['from'];
+		$date_to           = $filters['to'];
+		$stored_cities     = $filters['stored_cities'];
+		$city_state        = Kivun_Cities::filter_state( $city_filter, $city_other_filter );
+
+		if ( ! in_array( $per_page, array( 25, 50, 100, 200 ), true ) ) {
+			$per_page = 25;
+		}
+
+		// The Holland questionnaire's participants are managed on a
+		// dashboard of their own ([kivun_holland_dashboard]), not here.
+		$where = 'WHERE ' . implode( ' AND ', array_merge( array( "r.type <> 'holland'" ), $filters['conds'] ) );
 
 		$limit_sql = $wpdb->prepare( 'LIMIT %d OFFSET %d', $per_page, ( $paged - 1 ) * $per_page );
 
@@ -6873,7 +6918,11 @@ class Kivun_Content_Creator {
 		if ( '' !== $date_to ) {
 			$base_args['kivun_lto'] = $date_to;
 		}
+		// The export takes the filters and not the paging: every row the
+		// table is cut to, not the page of it on screen.
+		$export_args            = $base_args;
 		$base_args['kivun_lpp'] = $per_page;
+		unset( $export_args['kivun_tab'] );
 
 		$page_link = static function ( int $p ) use ( $base_args, $page_url ): string {
 			return add_query_arg( array_merge( $base_args, array( 'kivun_lpaged' => $p ) ), $page_url );
@@ -6965,12 +7014,12 @@ class Kivun_Content_Creator {
 					// the request down — and a button whose every press ends at
 					// "Unauthorized" reads as a fault rather than a boundary.
 					//
-					// The ids the table below was actually queried with, not
-					// the ones the filter names: the same list, so the two
-					// cannot disagree about what the filter means.
+					// With every filter the table is showing, which the export
+					// reads through the same lead_filters(): a file wider than
+					// the screen is read as the screen.
 					if ( self::can_manage_leads() ) :
 						?>
-						<a class="kivun-leads-btn kivun-leads-btn--dark" href="<?php echo esc_url( Kivun_Export::url( 'registrations', $content_scope ) ); ?>">
+						<a class="kivun-leads-btn kivun-leads-btn--dark" href="<?php echo esc_url( Kivun_Export::url( 'registrations', 0, 0, $export_args ) ); ?>">
 							<?php echo kivun_icon( 'download' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static, escaped SVG. ?>
 							<?php esc_html_e( 'ייצוא CSV', 'kivun' ); ?>
 						</a>

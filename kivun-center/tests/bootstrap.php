@@ -1502,6 +1502,13 @@ class Kivun_Test_Wpdb {
 	public string $prefix = 'wp_';
 
 	/**
+	 * The posts table.
+	 *
+	 * @var string
+	 */
+	public string $posts = 'wp_posts';
+
+	/**
 	 * The id the last insert would have produced.
 	 */
 	public int $insert_id = 0;

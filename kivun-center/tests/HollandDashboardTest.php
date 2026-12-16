@@ -43,7 +43,7 @@ class HollandDashboardTest extends TestCase {
 	private function row( int $id, $yes, bool $done ): object {
 		$r = str_repeat( 'n', 216 );
 		if ( is_int( $yes ) ) {
-			$r = str_repeat( 'n', $yes ) . str_repeat( '-', 216 - $yes );
+			$r   = str_repeat( 'n', $yes ) . str_repeat( '-', 216 - $yes );
 			$yes = array();
 		}
 		foreach ( $yes as $n ) {
@@ -68,7 +68,7 @@ class HollandDashboardTest extends TestCase {
 	private function draw( array $rows ): string {
 		$GLOBALS['wpdb']->results_handler = static fn() => $rows;
 		$GLOBALS['wpdb']->var_handler     = static fn( string $sql ) => false !== strpos( $sql, 'NOT LIKE' ) ? 0 : ( false !== strpos( $sql, 'holland\\_done' ) ? 1 : count( $rows ) );
-		Kivun_Test_State::$posts[0] = array( 'permalink' => 'https://example.test/holland-admin/' );
+		Kivun_Test_State::$posts[0]       = array( 'permalink' => 'https://example.test/holland-admin/' );
 
 		Kivun_Holland_Dashboard::render();
 		$t = end( Kivun_Test_State::$templates );
@@ -233,7 +233,7 @@ class HollandDashboardTest extends TestCase {
 		$this->assertStringContainsString( "phone LIKE '%45678%'", $id );
 		$this->assertStringContainsString( "message LIKE 'תעודת זהות: 45678%'", $id );
 		$this->assertStringContainsString( "message LIKE 'תעודת זהות: ____45678%'", $id );
-		$this->assertStringNotContainsString( "_____45678", $id, 'nine digits at most' );
+		$this->assertStringNotContainsString( '_____45678', $id, 'nine digits at most' );
 
 		$this->assertStringContainsString( 'answers LIKE', Kivun_Holland_Dashboard::where( '', 'done' ) );
 		$this->assertStringContainsString( 'answers NOT LIKE', Kivun_Holland_Dashboard::where( '', 'open' ) );
@@ -248,7 +248,7 @@ class HollandDashboardTest extends TestCase {
 	public function test_the_general_leads_leave_it_out(): void {
 		$this->assertArrayNotHasKey( 'holland', Kivun_Admin::reg_type_labels() );
 		$console = (string) file_get_contents( KIVUN_DIR . 'includes/class-kivun-content-creator.php' );
-		$this->assertStringContainsString( "\$conds = array( \"r.type <> 'holland'\" );", $console );
+		$this->assertStringContainsString( "array_merge( array( \"r.type <> 'holland'\" ), \$filters['conds'] )", $console );
 		$this->assertStringNotContainsString( 'Kivun_Holland::report_url', $console );
 	}
 
@@ -258,9 +258,9 @@ class HollandDashboardTest extends TestCase {
 	 * @return void
 	 */
 	public function test_the_email_links_to_the_dashboard(): void {
-		Kivun_Test_State::$options['admin_email']                       = 'rep@example.test';
+		Kivun_Test_State::$options['admin_email']                          = 'rep@example.test';
 		Kivun_Test_State::$options[ Kivun_Holland_Dashboard::PAGE_OPTION ] = 5;
-		Kivun_Test_State::$posts[5] = array(
+		Kivun_Test_State::$posts[5]                                        = array(
 			'permalink' => 'https://example.test/holland-admin/',
 			'status'    => 'publish',
 		);

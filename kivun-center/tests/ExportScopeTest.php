@@ -168,10 +168,12 @@ final class ExportScopeTest extends TestCase {
 			$src,
 			'the table works the scope out some other way'
 		);
+		// The button carries the table's filters, and the export widens the
+		// contents through the same lead_filters() (LeadsExportFiltersTest).
 		$this->assertStringContainsString(
-			'Kivun_Export::url( \'registrations\', $content_scope )',
+			'Kivun_Export::url( \'registrations\', 0, 0, $export_args )',
 			$src,
-			'the export button carries the chosen contents rather than the posts they cover'
+			'the export button does not carry the table\'s filters'
 		);
 		$this->assertStringNotContainsString(
 			'Kivun_Export::url( \'registrations\', $content_filter )',
