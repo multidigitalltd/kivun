@@ -26,6 +26,12 @@ defined( 'ABSPATH' ) || exit;
 class Kivun_Newspapers {
 
 	/**
+	 * How many numbers place() tries when another request takes the one it
+	 * picked at the same moment.
+	 */
+	const PLACE_TRIES = 3;
+
+	/**
 	 * Register the AJAX handlers.
 	 *
 	 * @return void
@@ -129,31 +135,41 @@ class Kivun_Newspapers {
 	}
 
 	/**
-	 * The newspapers of the list a campaign already has a number for on a
-	 * date — told by the medium of its assignments, so one given a number by
-	 * hand in the phones tab counts too.
+	 * The newspapers of the list a campaign has a number for on a date, and
+	 * until when — told by the medium of its assignments, so one given a
+	 * number by hand in the phones tab counts too.
+	 *
+	 * Only a note beside the newspaper, not a lock: it can still be ticked
+	 * for a later month, and add_to_campaign() skips it if the dates chosen
+	 * overlap the number it has.
 	 *
 	 * @param array<int,object> $papers      The list.
 	 * @param array<int,object> $assignments The campaign's assignments (media, starts_on, ends_on).
 	 * @param string            $on          Y-m-d.
-	 * @return array<int,bool> Newspaper id => true, for those it has.
+	 * @return array<int,string> Newspaper id => the last day of its number
+	 *                           (Y-m-d), or '' when it has no end.
 	 */
-	public static function in_campaign( array $papers, array $assignments, string $on ): array {
+	public static function numbered_until( array $papers, array $assignments, string $on ): array {
 		$live = array();
 		foreach ( $assignments as $assignment ) {
-			$ends = (string) ( $assignment->ends_on ?? '' );
-			if ( (string) $assignment->starts_on <= $on && ( '' === $ends || $ends >= $on ) ) {
-				$live[ (string) $assignment->media ] = true;
+			$ends  = (string) ( $assignment->ends_on ?? '' );
+			$media = (string) $assignment->media;
+			if ( (string) $assignment->starts_on > $on || ( '' !== $ends && $ends < $on ) ) {
+				continue;
+			}
+			// Two live numbers: the one that runs longer says until when.
+			if ( ! isset( $live[ $media ] ) || '' === $ends || ( '' !== $live[ $media ] && $ends > $live[ $media ] ) ) {
+				$live[ $media ] = $ends;
 			}
 		}
 
-		$in = array();
+		$until = array();
 		foreach ( $papers as $paper ) {
 			if ( isset( $live[ (string) $paper->label ] ) ) {
-				$in[ (int) $paper->id ] = true;
+				$until[ (int) $paper->id ] = $live[ (string) $paper->label ];
 			}
 		}
-		return $in;
+		return $until;
 	}
 
 	/**
@@ -229,10 +245,44 @@ class Kivun_Newspapers {
 				continue;
 			}
 
+			$placed = self::place( $campaign, $name, $starts, $ends );
+			if ( is_string( $placed ) ) {
+				$out['failed'][] = sprintf( '%s (%s)', $name, $placed );
+			} elseif ( null === $placed ) {
+				$out['skipped'][] = $name;
+			} else {
+				$out['added'][] = $name . ' — ' . (string) $placed->number;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Give one newspaper a free number, safe against a second request doing
+	 * the same at the same moment.
+	 *
+	 * Picking a free number and saving it are two steps, and nothing in the
+	 * table stops two periods on one number. So the period is saved first and
+	 * checked after: when an earlier row (a lower id) holds the same number in
+	 * these dates, this one is taken back and the next free number tried —
+	 * the earlier request keeps it, whichever finishes first. An earlier row
+	 * for the same newspaper in the campaign means a double submit: this one
+	 * is taken back and the newspaper reported as having a number.
+	 *
+	 * @param object $campaign The campaign row.
+	 * @param string $name     The newspaper.
+	 * @param string $starts   Y-m-d.
+	 * @param string $ends     Y-m-d.
+	 * @return object|string|null The number row it got; null when the campaign
+	 *                            turned out to have one; why not, otherwise.
+	 */
+	private static function place( $campaign, string $name, string $starts, string $ends ) {
+		global $wpdb;
+
+		for ( $try = 0; $try < self::PLACE_TRIES; $try++ ) {
 			$number = self::free_number( $starts, $ends );
 			if ( ! $number ) {
-				$out['failed'][] = sprintf( '%s (%s)', $name, __( 'אין מספר פנוי בתאריכים האלה', 'kivun' ) );
-				continue;
+				return __( 'אין מספר פנוי בתאריכים האלה', 'kivun' );
 			}
 
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -250,16 +300,51 @@ class Kivun_Newspapers {
 				array( '%d', '%d', '%s', '%s', '%s', '%s', '%d' )
 			);
 			if ( false === $ok ) {
-				$out['failed'][] = sprintf( '%s (%s)', $name, __( 'שמירת השיוך נכשלה', 'kivun' ) );
-				continue;
+				return __( 'שמירת השיוך נכשלה', 'kivun' );
+			}
+			$id = (int) $wpdb->insert_id;
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$twin = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT id FROM {$wpdb->prefix}kivun_phone_assignments
+					 WHERE id < %d AND campaign_id = %d AND media = %s
+					   AND starts_on <= %s AND COALESCE( ends_on, '9999-12-31' ) >= %s
+					 LIMIT 1",
+					$id,
+					(int) $campaign->id,
+					$name,
+					$ends,
+					$starts
+				)
+			);
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$clash = $twin ? null : $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT id FROM {$wpdb->prefix}kivun_phone_assignments
+					 WHERE id < %d AND number_id = %d
+					   AND starts_on <= %s AND COALESCE( ends_on, '9999-12-31' ) >= %s
+					 LIMIT 1",
+					$id,
+					(int) $number->id,
+					$ends,
+					$starts
+				)
+			);
+			if ( ! $twin && ! $clash ) {
+				// Calls already in on these dates — a start set in the past —
+				// are this newspaper's, as for a period saved by hand.
+				Kivun_Phones::credit_calls( $id, (int) $number->id, $starts, $ends );
+				return $number;
 			}
 
-			// Calls already in on these dates — a start set in the past — are
-			// this newspaper's, as they would be for a period saved by hand.
-			Kivun_Phones::credit_calls( (int) $wpdb->insert_id, (int) $number->id, $starts, $ends );
-			$out['added'][] = $name . ' — ' . (string) $number->number;
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->delete( $wpdb->prefix . 'kivun_phone_assignments', array( 'id' => $id ), array( '%d' ) );
+			if ( $twin ) {
+				return null;
+			}
 		}
-		return $out;
+		return __( 'המספרים נתפסו ברגע זה, כדאי לנסות שוב', 'kivun' );
 	}
 
 	/**

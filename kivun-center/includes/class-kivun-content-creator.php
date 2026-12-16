@@ -6000,7 +6000,7 @@ class Kivun_Content_Creator {
 							<summary class="kivun-camp-summary"><?php esc_html_e( '+ עיתונים מהרשימה', 'kivun' ); ?></summary>
 							<form class="kivun-paperadd-form" data-campaign="<?php echo esc_attr( (string) $camp->id ); ?>">
 								<p class="kivun-field-hint"><?php esc_html_e( 'סמנו את העיתונים, וכל אחד יקבל מספר פנוי מהמאגר לחודש מהתאריך שבחרתם.', 'kivun' ); ?></p>
-								<?php self::newspaper_picks( $kivun_papers, Kivun_Newspapers::in_campaign( $kivun_papers, $kivun_camp_numbers, $kivun_today ) ); ?>
+								<?php self::newspaper_picks( $kivun_papers, Kivun_Newspapers::numbered_until( $kivun_papers, $kivun_camp_numbers, $kivun_today ) ); ?>
 								<?php self::newspaper_start( $kivun_today ); ?>
 								<p class="kivun-error kivun-camp-error" style="display:none;color:var(--kivun-error)"></p>
 								<div class="kivun-form-actions">
@@ -6309,21 +6309,34 @@ class Kivun_Content_Creator {
 	/**
 	 * The newspapers of the list as boxes to tick.
 	 *
+	 * A newspaper that has a number now says until when, and stays open to
+	 * tick: the next month is booked from the same card, and the server
+	 * skips it when the dates chosen overlap the number it has.
+	 *
 	 * @param array<int,object> $papers The list.
-	 * @param array<int,bool>   $in     Ids that already have a number in the campaign: shown ticked and fixed.
+	 * @param array<int,string> $until  Kivun_Newspapers::numbered_until() — id => last day, '' for none.
 	 * @return void
 	 */
-	private static function newspaper_picks( array $papers, array $in = array() ): void {
+	private static function newspaper_picks( array $papers, array $until = array() ): void {
 		?>
 		<div class="kivun-pub-picks">
 			<?php foreach ( $papers as $kivun_paper ) : ?>
-				<?php $kivun_is_in = isset( $in[ (int) $kivun_paper->id ] ); ?>
-				<label class="kivun-cc-check kivun-pub-pick<?php echo $kivun_is_in ? ' is-in' : ''; ?>">
-					<input type="checkbox" class="kivun-paper-box" value="<?php echo esc_attr( (string) $kivun_paper->id ); ?>" <?php echo $kivun_is_in ? 'checked disabled' : ''; ?>>
+				<?php $kivun_until = $until[ (int) $kivun_paper->id ] ?? null; ?>
+				<label class="kivun-cc-check kivun-pub-pick">
+					<input type="checkbox" class="kivun-paper-box" value="<?php echo esc_attr( (string) $kivun_paper->id ); ?>">
 					<span>
 						<span class="kivun-pub-pick__name"><?php echo esc_html( (string) $kivun_paper->label ); ?></span>
-						<?php if ( $kivun_is_in ) : ?>
-							<span class="kivun-pub-pick__in"><?php esc_html_e( 'כבר יש מספר בקמפיין', 'kivun' ); ?></span>
+						<?php if ( null !== $kivun_until ) : ?>
+							<span class="kivun-pub-pick__in">
+								<?php
+								if ( '' === $kivun_until ) {
+									esc_html_e( 'יש מספר בקמפיין, בלי תאריך סיום', 'kivun' );
+								} else {
+									/* translators: %s: the last day of the newspaper's number, d/m/Y. */
+									echo esc_html( sprintf( __( 'יש מספר עד %s', 'kivun' ), kivun_local_date( $kivun_until, 'd/m/Y' ) ) );
+								}
+								?>
+							</span>
 						<?php endif; ?>
 					</span>
 				</label>

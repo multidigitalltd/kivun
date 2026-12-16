@@ -80,7 +80,7 @@ final class NewspapersTest extends TestCase {
 	 * @return void
 	 */
 	public function test_a_free_number_is_one_with_nothing_in_those_dates(): void {
-		$asked = '';
+		$asked                        = '';
 		$GLOBALS['wpdb']->row_handler = function ( string $sql ) use ( &$asked ) {
 			$asked = $sql;
 			return (object) array(
@@ -156,18 +156,139 @@ final class NewspapersTest extends TestCase {
 	}
 
 	/**
-	 * A newspaper has a number in a campaign while one of its assignments
-	 * covers the date — also one made by hand in the phones tab.
+	 * Two requests that pick the same number at the same moment both save it,
+	 * and then look: the later row (the higher id) finds the earlier on that
+	 * number in those dates, takes itself back and tries the next free
+	 * number — calls are credited only to the period that stays.
 	 *
 	 * @return void
 	 */
-	public function test_newspapers_with_a_live_number_are_known(): void {
-		$papers      = array( self::paper( 1, 'המודיע' ), self::paper( 2, 'יתד נאמן' ), self::paper( 3, 'משפחה' ) );
+	public function test_a_number_taken_at_the_same_moment_is_given_back(): void {
+		$wpdb = $GLOBALS['wpdb'];
+
+		$wpdb->results_handler = function ( string $sql ) {
+			return false !== strpos( $sql, 'FROM wp_kivun_newspapers WHERE id IN' ) ? array( self::paper( 1, 'המודיע' ) ) : array();
+		};
+		// Both requests saw number 5 free; this one saved second.
+		$free              = array(
+			(object) array(
+				'id'     => 5,
+				'number' => '072-1111111',
+			),
+			(object) array(
+				'id'     => 6,
+				'number' => '072-2222222',
+			),
+		);
+		$wpdb->row_handler = function () use ( &$free ) {
+			return array_shift( $free );
+		};
+		$asked             = array();
+		$wpdb->var_handler = function ( string $sql ) use ( &$asked ) {
+			$asked[] = $sql;
+			// The other request's row, id 50, holds number 5 in these dates.
+			return false !== strpos( $sql, 'number_id = 5' ) ? 50 : null;
+		};
+
+		$result = Kivun_Newspapers::add_to_campaign( (object) array( 'id' => 3 ), array( 1 ), '2026-12-15' );
+
+		$this->assertSame( array( 'המודיע — 072-2222222' ), $result['added'] );
+		$this->assertCount( 2, Kivun_Test_State::$inserts );
+		$this->assertSame( array( 'id' => 101 ), Kivun_Test_State::$deletes[0]['where'], 'the row that came second is taken back' );
+		$this->assertSame( 'wp_kivun_phone_assignments', Kivun_Test_State::$deletes[0]['table'] );
+		$this->assertCount( 1, Kivun_Test_State::$deletes );
+		$this->assertCount( 1, $wpdb->queries, 'calls are credited once, to the period that stays' );
+		$this->assertStringContainsString( 'assignment_id = 102', $wpdb->queries[0] );
+
+		$clash = implode( "\n", $asked );
+		$this->assertStringContainsString( 'WHERE id < 101 AND number_id = 5', $clash, 'only an earlier row wins' );
+		$this->assertStringContainsString( "starts_on <= '2027-01-14' AND COALESCE( ends_on, '9999-12-31' ) >= '2026-12-15'", $clash );
+	}
+
+	/**
+	 * Every number taken from under it, time after time: it stops, and says
+	 * so, rather than trying for ever.
+	 *
+	 * @return void
+	 */
+	public function test_it_stops_when_every_number_it_picks_is_taken(): void {
+		$wpdb = $GLOBALS['wpdb'];
+
+		$wpdb->results_handler = function ( string $sql ) {
+			return false !== strpos( $sql, 'FROM wp_kivun_newspapers WHERE id IN' ) ? array( self::paper( 1, 'המודיע' ) ) : array();
+		};
+		$wpdb->row_handler     = function () {
+			return (object) array(
+				'id'     => 5,
+				'number' => '072-1111111',
+			);
+		};
+		$wpdb->var_handler     = function ( string $sql ) {
+			return false !== strpos( $sql, 'number_id = 5' ) ? 50 : null;
+		};
+
+		$result = Kivun_Newspapers::add_to_campaign( (object) array( 'id' => 3 ), array( 1 ), '2026-12-15' );
+
+		$this->assertSame( array(), $result['added'] );
+		$this->assertSame( array( 'המודיע (המספרים נתפסו ברגע זה, כדאי לנסות שוב)' ), $result['failed'] );
+		$this->assertCount( Kivun_Newspapers::PLACE_TRIES, Kivun_Test_State::$inserts );
+		$this->assertCount( Kivun_Newspapers::PLACE_TRIES, Kivun_Test_State::$deletes, 'nothing is left behind' );
+		$this->assertSame( array(), $wpdb->queries );
+	}
+
+	/**
+	 * A double submit: the same newspaper saved twice in the campaign at the
+	 * same moment. The second finds the first, takes itself back, and the
+	 * newspaper is said to have a number — not given a second one.
+	 *
+	 * @return void
+	 */
+	public function test_a_double_submit_gives_one_number(): void {
+		$wpdb = $GLOBALS['wpdb'];
+
+		$wpdb->results_handler = function ( string $sql ) {
+			return false !== strpos( $sql, 'FROM wp_kivun_newspapers WHERE id IN' ) ? array( self::paper( 1, 'המודיע' ) ) : array();
+		};
+		$wpdb->row_handler     = function () {
+			return (object) array(
+				'id'     => 6,
+				'number' => '072-2222222',
+			);
+		};
+		// Before the save, nothing; after it, the twin with a lower id.
+		$wpdb->var_handler = function ( string $sql ) {
+			return false !== strpos( $sql, 'WHERE id < 101 AND campaign_id = 3' ) ? 50 : null;
+		};
+
+		$result = Kivun_Newspapers::add_to_campaign( (object) array( 'id' => 3 ), array( 1 ), '2026-12-15' );
+
+		$this->assertSame( array(), $result['added'] );
+		$this->assertSame( array( 'המודיע' ), $result['skipped'] );
+		$this->assertCount( 1, Kivun_Test_State::$inserts );
+		$this->assertSame( array( 'id' => 101 ), Kivun_Test_State::$deletes[0]['where'] );
+		$this->assertSame( array(), $wpdb->queries );
+	}
+
+	/**
+	 * A newspaper has a number in a campaign while one of its assignments
+	 * covers the date — also one made by hand in the phones tab — and the
+	 * note beside it says until when: the latest end of its live numbers,
+	 * '' when one has no end.
+	 *
+	 * @return void
+	 */
+	public function test_newspapers_with_a_live_number_say_until_when(): void {
+		$papers      = array( self::paper( 1, 'המודיע' ), self::paper( 2, 'יתד נאמן' ), self::paper( 3, 'משפחה' ), self::paper( 4, 'בקהילה' ) );
 		$assignments = array(
 			(object) array(
 				'media'     => 'המודיע',
 				'starts_on' => '2026-12-01',
 				'ends_on'   => '2026-12-31',
+			),
+			(object) array(
+				'media'     => 'המודיע',
+				'starts_on' => '2026-12-10',
+				'ends_on'   => '2027-01-09',
 			),
 			(object) array(
 				'media'     => 'יתד נאמן',
@@ -179,9 +300,43 @@ final class NewspapersTest extends TestCase {
 				'starts_on' => '2026-12-10',
 				'ends_on'   => null,
 			),
+			(object) array(
+				'media'     => 'משפחה',
+				'starts_on' => '2026-12-01',
+				'ends_on'   => '2027-02-01',
+			),
+			(object) array(
+				'media'     => 'בקהילה',
+				'starts_on' => '2027-01-01',
+				'ends_on'   => '2027-01-31',
+			),
 		);
 
-		$this->assertSame( array( 1 => true, 3 => true ), Kivun_Newspapers::in_campaign( $papers, $assignments, '2026-12-15' ) );
+		$this->assertSame(
+			array(
+				1 => '2027-01-09',
+				3 => '',
+			),
+			Kivun_Newspapers::numbered_until( $papers, $assignments, '2026-12-15' )
+		);
+	}
+
+	/**
+	 * On the campaign card a newspaper that has a number is not locked: it
+	 * can be ticked for the next month, and the note says until when. The
+	 * server, not the box, refuses dates that overlap.
+	 *
+	 * @return void
+	 */
+	public function test_a_newspaper_with_a_number_can_be_booked_for_later(): void {
+		$console = (string) file_get_contents( KIVUN_DIR . 'includes/class-kivun-content-creator.php' );
+		$start   = strpos( $console, 'private static function newspaper_picks(' );
+		$picks   = substr( $console, $start, strpos( $console, 'private static function newspaper_start(' ) - $start );
+
+		$this->assertStringNotContainsString( 'disabled', $picks );
+		$this->assertStringNotContainsString( 'checked', $picks );
+		$this->assertStringContainsString( "'יש מספר עד %s'", $picks );
+		$this->assertStringContainsString( 'Kivun_Newspapers::numbered_until( $kivun_papers, $kivun_camp_numbers, $kivun_today )', $console );
 	}
 
 	/**
