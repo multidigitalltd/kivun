@@ -2215,7 +2215,87 @@
 		});
 	});
 
-	function kivunCampSubmit(form, body, err) {
+	// ── The newspapers list, given numbers in a campaign ─────────────────────────
+
+	function kivunPaperTicked(form) {
+		return [].map.call(form.querySelectorAll('.kivun-paper-box:checked:not(:disabled)'), function (box) {
+			return box.value;
+		}).join(',');
+	}
+
+	document.addEventListener('submit', function (e) {
+		// Add a newspaper to the list, or rename one — in the phones tab.
+		var paperForm = e.target.closest('.kivun-newspaper-form');
+		if (paperForm) {
+			e.preventDefault();
+			var err = paperForm.querySelector('.kivun-camp-error');
+			var label = ((paperForm.querySelector('.kivun-paper-label') || {}).value || '').trim();
+			if (!label) {
+				showError(err, 'יש להזין שם לעיתון.');
+				return;
+			}
+			if (err) { err.style.display = 'none'; }
+			kivunCampSubmit(paperForm, {
+				action: 'kivun_save_newspaper',
+				nonce: kivun.nonce,
+				id: paperForm.dataset.id || 0,
+				label: label
+			}, err, 'calls');
+			return;
+		}
+
+		// Give the newspapers ticked under a campaign numbers in it.
+		var addForm = e.target.closest('.kivun-paperadd-form');
+		if (addForm) {
+			e.preventDefault();
+			var addErr = addForm.querySelector('.kivun-camp-error');
+			var ids = kivunPaperTicked(addForm);
+			if (!ids) {
+				showError(addErr, 'סמנו לפחות עיתון אחד.');
+				return;
+			}
+			if (addErr) { addErr.style.display = 'none'; }
+			kivunCampSubmit(addForm, {
+				action: 'kivun_add_newspapers',
+				nonce: kivun.nonce,
+				campaign_id: addForm.dataset.campaign,
+				newspapers: ids,
+				starts_on: (addForm.querySelector('.kivun-paper-from') || {}).value || ''
+			}, addErr);
+		}
+	});
+
+	document.addEventListener('click', function (e) {
+		var edit = e.target.closest('.kivun-edit-newspaper');
+		if (edit) {
+			var row = document.querySelector('[data-newspaper-edit="' + edit.dataset.id + '"]');
+			if (row) {
+				row.hidden = !row.hidden;
+				var first = !row.hidden && row.querySelector('input');
+				if (first) { first.focus(); }
+			}
+			return;
+		}
+
+		var del = e.target.closest('.kivun-delete-newspaper');
+		if (!del) { return; }
+		if (!window.confirm(kivun.i18n.confirm_delete_newspaper)) { return; }
+		del.disabled = true;
+		post(params({ action: 'kivun_delete_newspaper', nonce: kivun.nonce, id: del.dataset.id })).then(function (res) {
+			if (res.success) {
+				kivunCampReload('calls');
+			} else {
+				del.disabled = false;
+				window.alert((res.data && res.data.message) || kivun.i18n.error_generic);
+			}
+		}).catch(function (err) {
+			del.disabled = false;
+			window.alert(failure(err));
+		});
+	});
+
+	// tab: the console tab to land on after the reload; the campaigns by default.
+	function kivunCampSubmit(form, body, err, tab) {
 		var btn = form.querySelector('button[type="submit"]');
 		if (btn) {
 			if (btn.disabled) { return; }
@@ -2230,7 +2310,7 @@
 				if (res.data && res.data.warning) {
 					try { window.sessionStorage.setItem('kivunCampNotice', res.data.warning); } catch (err2) { window.alert(res.data.warning); }
 				}
-				kivunCampReload();
+				kivunCampReload(tab);
 			} else {
 				unlock();
 				showError(err, (res.data && res.data.message) || kivun.i18n.error_generic);
@@ -2274,6 +2354,9 @@
 				// The publishers ticked as the campaign is made — each becomes
 				// a link under it. None on an edit: the form shows no list.
 				publishers: kivunPubTicked(campForm),
+				// And the newspapers, each given a free number for a month.
+				newspapers: kivunPaperTicked(campForm),
+				papers_from: (campForm.querySelector('.kivun-paper-from') || {}).value || '',
 				label: name,
 				utm_campaign: slug,
 				target_url: target

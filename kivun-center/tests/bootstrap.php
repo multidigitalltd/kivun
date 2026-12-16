@@ -109,6 +109,13 @@ final class Kivun_Test_State {
 	public static array $inserts = array();
 
 	/**
+	 * Rows removed by $wpdb->delete(), oldest first.
+	 *
+	 * @var array<int,array<string,mixed>>
+	 */
+	public static array $deletes = array();
+
+	/**
 	 * The site's timezone for the run.
 	 */
 	public static string $timezone = 'Asia/Jerusalem';
@@ -148,24 +155,26 @@ final class Kivun_Test_State {
 	 * @return void
 	 */
 	public static function reset(): void {
-		self::$options  = array();
-		self::$meta     = array();
-		self::$terms    = array();
+		self::$options    = array();
+		self::$meta       = array();
+		self::$terms      = array();
 		self::$transients = array();
-		self::$posts    = array();
-		self::$caps     = array();
+		self::$posts      = array();
+		self::$caps       = array();
 		self::$mail       = array();
 		self::$mail_fails = false;
 		self::$updates    = array();
 		self::$inserts    = array();
+		self::$deletes    = array();
 		if ( isset( $GLOBALS['wpdb'] ) && $GLOBALS['wpdb'] instanceof Kivun_Test_Wpdb ) {
 			$GLOBALS['wpdb']->var_handler     = null;
 			$GLOBALS['wpdb']->row_handler     = null;
 			$GLOBALS['wpdb']->results_handler = null;
 			$GLOBALS['wpdb']->col_handler     = null;
 			$GLOBALS['wpdb']->insert_id       = 0;
+			$GLOBALS['wpdb']->queries         = array();
 		}
-		self::$timezone   = 'Asia/Jerusalem';
+		self::$timezone     = 'Asia/Jerusalem';
 		self::$current_post = 0;
 		self::$templates    = array();
 		self::$enqueued     = array();
@@ -1629,6 +1638,38 @@ class Kivun_Test_Wpdb {
 		unset( $format, $where_format );
 		Kivun_Test_State::$updates[] = compact( 'table', 'data', 'where' );
 		return 1;
+	}
+
+	/**
+	 * Record a delete.
+	 *
+	 * @param string              $table        The table.
+	 * @param array<string,mixed> $where        Which rows.
+	 * @param array<int,string>   $where_format Where formats.
+	 * @return int
+	 */
+	public function delete( string $table, array $where, array $where_format = array() ): int {
+		unset( $where_format );
+		Kivun_Test_State::$deletes[] = compact( 'table', 'where' );
+		return 1;
+	}
+
+	/**
+	 * Statements run through query(), in order.
+	 *
+	 * @var array<int,string>
+	 */
+	public array $queries = array();
+
+	/**
+	 * Record a statement; nothing is affected.
+	 *
+	 * @param string $sql The statement.
+	 * @return int
+	 */
+	public function query( string $sql ): int {
+		$this->queries[] = $sql;
+		return 0;
 	}
 }
 

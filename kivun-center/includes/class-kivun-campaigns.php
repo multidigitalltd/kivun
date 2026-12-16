@@ -325,6 +325,22 @@ class Kivun_Campaigns {
 			}
 		}
 
+		// The newspapers ticked in the form, each given a free number for a
+		// month — for whoever may manage the numbers; the rest never see them.
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- self::guard() verifies the nonce; cast to ids in posted_ids().
+		$papers = Kivun_Newspapers::posted_ids( wp_unslash( $_POST['newspapers'] ?? array() ) );
+		if ( $papers && Kivun_Newspapers::can_manage() ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$created = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}kivun_campaigns WHERE id = %d", $new_id ) );
+			if ( $created ) {
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- self::guard() verifies the nonce; checked as a date in posted_start().
+				$starts   = Kivun_Newspapers::posted_start( wp_unslash( $_POST['papers_from'] ?? '' ) );
+				$result   = Kivun_Newspapers::add_to_campaign( $created, $papers, $starts );
+				$message .= ' ' . Kivun_Newspapers::report( $result );
+				$warning  = trim( $warning . ' ' . Kivun_Newspapers::warning( $result ) );
+			}
+		}
+
 		// The id and the name go back so a caller that created this campaign
 		// mid-task — assigning a phone number, say — can select it and carry
 		// on, instead of reloading and losing what it had half filled in.

@@ -47,6 +47,7 @@ class Kivun_Installer {
 		self::backfill_short_codes();
 		self::unify_campaign_promos();
 		self::import_publishers();
+		self::import_newspapers();
 
 		update_option( 'kivun_db_version', KIVUN_VERSION );
 	}
@@ -80,6 +81,7 @@ class Kivun_Installer {
 			self::unify_campaign_promos();
 			// After create_tables(), which makes the list's table.
 			self::import_publishers();
+			self::import_newspapers();
 			self::add_roles();
 			// Rewrite slugs may change between versions (e.g. landing pages) —
 			// flush once after the post types register on `init`.
@@ -407,6 +409,19 @@ class Kivun_Installer {
 				created_at  datetime            NOT NULL DEFAULT CURRENT_TIMESTAMP,
 				PRIMARY KEY (id),
 				KEY utm_source (utm_source)
+			) $collate;
+		"
+		);
+
+		dbDelta(
+			"
+			CREATE TABLE IF NOT EXISTS {$wpdb->prefix}kivun_newspapers (
+				id          bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+				label       varchar(100)        NOT NULL DEFAULT '',
+				created_by  bigint(20) UNSIGNED NOT NULL DEFAULT 0,
+				created_at  datetime            NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				PRIMARY KEY (id),
+				KEY label (label)
 			) $collate;
 		"
 		);
@@ -792,6 +807,27 @@ class Kivun_Installer {
 		Kivun_Publishers::import_from_links();
 
 		update_option( 'kivun_publishers_imported', 1 );
+	}
+
+	/**
+	 * Start the newspapers list from the media the phones tab was given.
+	 *
+	 * Once, like import_publishers(): after this the list is the client's.
+	 *
+	 * @return void
+	 */
+	private static function import_newspapers(): void {
+		if ( get_option( 'kivun_newspapers_imported' ) ) {
+			return;
+		}
+
+		require_once KIVUN_DIR . 'includes/class-kivun-phones.php';
+		require_once KIVUN_DIR . 'includes/class-kivun-campaigns.php';
+		require_once KIVUN_DIR . 'includes/class-kivun-publishers.php';
+		require_once KIVUN_DIR . 'includes/class-kivun-newspapers.php';
+		Kivun_Newspapers::import_from_assignments();
+
+		update_option( 'kivun_newspapers_imported', 1 );
 	}
 
 	/**
