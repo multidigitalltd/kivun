@@ -42,7 +42,13 @@ final class ReportExportTest extends TestCase {
 	 * @return void
 	 */
 	public function test_only_a_real_date_is_read_as_one(): void {
-		foreach ( array( '2026-10-19' => '2026-10-19', '19/10/2026' => '', 'yesterday' => '', '' => '', "2026-10-19' OR 1=1" => '' ) as $given => $kept ) {
+		foreach ( array(
+			'2026-10-19'         => '2026-10-19',
+			'19/10/2026'         => '',
+			'yesterday'          => '',
+			''                   => '',
+			"2026-10-19' OR 1=1" => '',
+		) as $given => $kept ) {
 			$_GET = array( 'from' => $given );
 			$this->assertSame( $kept, self::range()['from'], "\"{$given}\" was read as a date" );
 		}
@@ -131,11 +137,27 @@ final class ReportExportTest extends TestCase {
 	public function test_every_cut_is_a_placeholder(): void {
 		$source = (string) file_get_contents( KIVUN_DIR . 'includes/class-kivun-export.php' );
 
-		foreach ( array( "' AND r.type = %s'", "' AND r.utm_campaign = %s'", "\" AND {\$column} >= %s\"", "\" AND {\$column} <= %s\"" ) as $fragment ) {
+		foreach ( array( "' AND r.type = %s'", "' AND r.utm_campaign = %s'", '" AND {$column} >= %s"', '" AND {$column} <= %s"' ) as $fragment ) {
 			$this->assertStringContainsString( $fragment, $source, 'a report cut is built into the SQL rather than passed to it' );
 		}
 
-		$this->assertStringContainsString( '$args ? $wpdb->prepare( $sql, $args ) : $sql', $source );
+		$this->assertStringContainsString( '$args ? $wpdb->prepare( $where, $args ) : $where', $source );
+
+		// And the values arrive quoted, through the placeholders.
+		$_GET = array(
+			'ctype'    => 'lead',
+			'campaign' => "x' OR 1=1 -- ",
+		);
+		$sql  = Kivun_Export::registrations_sql(
+			array(),
+			array(
+				'from' => '',
+				'to'   => '',
+			)
+		);
+		$_GET = array();
+		$this->assertStringContainsString( "r.type = 'lead'", $sql );
+		$this->assertStringContainsString( "r.utm_campaign = 'x\\' OR 1=1 --'", $sql );
 	}
 
 	/**

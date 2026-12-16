@@ -53,7 +53,12 @@ class Kivun_Export {
 			if ( Kivun_Holland::LEAD_TYPE === self::slices()['type'] && ! Kivun_Holland::can_view_results() ) {
 				wp_die( 'Unauthorized' );
 			}
-			self::export_registrations( $post_ids, self::date_range() );
+			// The filters the leads table was showing, when the export was
+			// asked for from its button. Read by the table's own function,
+			// so the file holds what was on screen — every page of it.
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Nonce verified above; sanitized per value in lead_filters().
+			$table = Kivun_Content_Creator::lead_filters( wp_unslash( $_GET ) );
+			self::export_registrations( $post_ids, self::date_range(), $table );
 			return;
 		}
 
@@ -256,19 +261,18 @@ class Kivun_Export {
 	// ── Registrations CSV ─────────────────────────────────────────────────────.
 
 	/**
-	 * Stream registrations as a CSV download.
+	 * The query an export of leads runs: the export's own cuts (contents,
+	 * dates, type, campaign), and the leads table's filters when it was asked
+	 * for from the table's button.
 	 *
 	 * @param array<int,int>               $post_ids Course IDs to filter by; empty for all.
-	 * @param array{from:string,to:string} $range    Optional date range on the lead.
-	 * @return void
+	 * @param array{from:string,to:string} $range    Date range on the lead.
+	 * @param array<string,mixed>          $table    The leads table's filters, from
+	 *                                               Kivun_Content_Creator::lead_filters().
+	 * @return string Prepared SQL.
 	 */
-	private static function export_registrations( array $post_ids, array $range = array() ): void {
+	public static function registrations_sql( array $post_ids, array $range, array $table = array() ): string {
 		global $wpdb;
-
-		$range = $range ? $range : array(
-			'from' => '',
-			'to'   => '',
-		);
 
 		$where = 'WHERE 1=1';
 		$args  = array();
@@ -299,18 +303,53 @@ class Kivun_Export {
 			$args[] = $slice['campaign'];
 		}
 
-		$sql = "SELECT r.*, p.post_title AS post_name
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		$where = $args ? $wpdb->prepare( $where, $args ) : $where;
+
+		// The conditions the leads table was queried with, added after the
+		// prepare above: each is prepared already, and a search for "sara"
+		// is a LIKE '%sara%' that a second prepare would read as %s.
+		foreach ( (array) ( $table['conds'] ?? array() ) as $cond ) {
+			$where .= ' AND ' . $cond;
+		}
+
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+
+		return "SELECT r.*, p.post_title AS post_name
 			 FROM {$wpdb->prefix}kivun_registrations r
 			 LEFT JOIN {$wpdb->posts} p ON p.ID = r.course_id
 			 {$where}
 			 ORDER BY r.created_at DESC";
+	}
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
-		$rows = $wpdb->get_results(
-			$args ? $wpdb->prepare( $sql, $args ) : $sql,
-			ARRAY_A
+	/**
+	 * Stream registrations as a CSV download.
+	 *
+	 * @param array<int,int>               $post_ids Course IDs to filter by; empty for all.
+	 * @param array{from:string,to:string} $range    Optional date range on the lead.
+	 * @param array<string,mixed>          $table    The leads table's filters, from
+	 *                                               Kivun_Content_Creator::lead_filters().
+	 * @return void
+	 */
+	private static function export_registrations( array $post_ids, array $range = array(), array $table = array() ): void {
+		global $wpdb;
+
+		$range = $range ? $range : array(
+			'from' => '',
+			'to'   => '',
 		);
-		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+
+		// The table's dates name the file when the export was given none.
+		$named = $range;
+		if ( '' === $named['from'] && '' === $named['to'] ) {
+			$named = array(
+				'from' => (string) ( $table['from'] ?? '' ),
+				'to'   => (string) ( $table['to'] ?? '' ),
+			);
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- Prepared in registrations_sql().
+		$rows = $wpdb->get_results( self::registrations_sql( $post_ids, $range, $table ), ARRAY_A );
 
 		// A Holland row's code and scores were written when it was finished,
 		// by the rules of the day; the dashboard and the report work them out
@@ -319,7 +358,8 @@ class Kivun_Export {
 		$rows = array_map( array( 'Kivun_Holland', 'refresh_row' ), (array) $rows );
 
 		$filename = ( $post_ids ? 'registrations-' . implode( '-', $post_ids ) : 'registrations' )
-			. '-' . self::range_slug( $range ) . '.csv';
+			. ( empty( $table['conds'] ) ? '' : '-filtered' )
+			. '-' . self::range_slug( $named ) . '.csv';
 
 		self::send_headers( $filename );
 
@@ -870,12 +910,14 @@ class Kivun_Export {
 	/**
 	 * Build a nonced export URL for use in admin metaboxes.
 	 *
-	 * @param string $type        The export type ('registrations' or 'applications').
-	 * @param int    $post_id     Optional post ID to scope the export.
-	 * @param int    $employer_id Optional publisher ID to scope applications to.
+	 * @param string              $type        The export type ('registrations' or 'applications').
+	 * @param int|array<int,int>  $post_id     Optional post ID (or IDs) to scope the export.
+	 * @param int                 $employer_id Optional publisher ID to scope applications to.
+	 * @param array<string,mixed> $filters     The leads table's filters (kivun_ls, kivun_lcity…),
+	 *                                         read back by Kivun_Content_Creator::lead_filters().
 	 * @return string
 	 */
-	public static function url( string $type, $post_id = 0, int $employer_id = 0 ): string {
+	public static function url( string $type, $post_id = 0, int $employer_id = 0, array $filters = array() ): string {
 		// A list as well as a single id, so the button can carry the same
 		// choice the table is filtered by. A download narrower or wider than
 		// what is on screen is worse than no button: it is read as the
@@ -889,6 +931,10 @@ class Kivun_Export {
 		);
 		if ( $employer_id ) {
 			$args['employer'] = $employer_id;
+		}
+		$args = array_merge( $filters, $args );
+		if ( ! $args['post_id'] ) {
+			unset( $args['post_id'] );
 		}
 
 		return wp_nonce_url(
