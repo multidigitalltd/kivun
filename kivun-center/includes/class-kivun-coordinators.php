@@ -412,6 +412,17 @@ class Kivun_Coordinators {
 
 		self::$lead_id = $lead_id;
 
+		/**
+		 * A new lead row is in kivun_registrations. Every path that files one
+		 * comes through here, which is why the lead is announced here and not
+		 * from each form: Kivun_Lead_Webhook sends it to the management
+		 * system, and a form added later is sent without being wired in.
+		 *
+		 * @param int $lead_id The row id.
+		 * @param int $post_id The page the lead came from, 0 when unknown.
+		 */
+		do_action( 'kivun_lead_saved', $lead_id, $post_id );
+
 		if ( self::$current ) {
 			self::write_handler( $lead_id, (string) self::$current['email'] );
 			return;

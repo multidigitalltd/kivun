@@ -13,43 +13,6 @@ declare( strict_types = 1 );
 
 use PHPUnit\Framework\TestCase;
 
-// A queue of canned responses for the image endpoint, and the bodies sent.
-if ( ! function_exists( 'wp_remote_post' ) ) {
-	/**
-	 * Record the request and hand back the next canned response.
-	 *
-	 * @param string $url  The endpoint.
-	 * @param array  $args Request arguments.
-	 * @return array
-	 */
-	function wp_remote_post( string $url, array $args = array() ) {
-		$GLOBALS['kivun_test_http_sent'][] = json_decode( (string) ( $args['body'] ?? '' ), true );
-		return array_shift( $GLOBALS['kivun_test_http_queue'] );
-	}
-}
-if ( ! function_exists( 'wp_remote_retrieve_response_code' ) ) {
-	/**
-	 * The canned status code.
-	 *
-	 * @param array $response The canned response.
-	 * @return int
-	 */
-	function wp_remote_retrieve_response_code( $response ) {
-		return (int) ( $response['code'] ?? 0 );
-	}
-}
-if ( ! function_exists( 'wp_remote_retrieve_body' ) ) {
-	/**
-	 * The canned body.
-	 *
-	 * @param array $response The canned response.
-	 * @return string
-	 */
-	function wp_remote_retrieve_body( $response ) {
-		return (string) ( $response['body'] ?? '' );
-	}
-}
-
 /**
  * The image model and its fallback.
  */
@@ -62,8 +25,13 @@ final class AiImageModelTest extends TestCase {
 	 */
 	protected function setUp(): void {
 		require_once KIVUN_DIR . 'includes/class-kivun-ai-image.php';
-		$GLOBALS['kivun_test_http_sent']  = array();
+		// A queue of canned responses for the image endpoint; what was sent
+		// is in Kivun_Test_State::$http.
 		$GLOBALS['kivun_test_http_queue'] = array();
+		Kivun_Test_State::$http           = array();
+		Kivun_Test_State::$http_response  = static function () {
+			return array_shift( $GLOBALS['kivun_test_http_queue'] );
+		};
 	}
 
 	/**
@@ -139,12 +107,12 @@ final class AiImageModelTest extends TestCase {
 		$this->configured( 'gpt-image-1' );
 		$GLOBALS['kivun_test_http_queue'] = array(
 			array(
-				'code' => 404,
-				'body' => wp_json_encode( array( 'error' => array( 'message' => "The model 'gpt-image-2' does not exist." ) ) ),
+				'response' => array( 'code' => 404 ),
+				'body'     => wp_json_encode( array( 'error' => array( 'message' => "The model 'gpt-image-2' does not exist." ) ) ),
 			),
 			array(
-				'code' => 401,
-				'body' => wp_json_encode( array( 'error' => array( 'code' => 'invalid_api_key' ) ) ),
+				'response' => array( 'code' => 401 ),
+				'body'     => wp_json_encode( array( 'error' => array( 'code' => 'invalid_api_key' ) ) ),
 			),
 		);
 
@@ -152,7 +120,13 @@ final class AiImageModelTest extends TestCase {
 
 		$this->assertSame(
 			array( 'gpt-image-2', 'gpt-image-1.5' ),
-			array_column( $GLOBALS['kivun_test_http_sent'], 'model' ),
+			array_column(
+				array_map(
+					static fn( array $request ) => json_decode( (string) ( $request['args']['body'] ?? '' ), true ),
+					Kivun_Test_State::$http
+				),
+				'model'
+			),
 			'the missing model was not followed by the next one, or the retired one was asked for'
 		);
 		$this->assertInstanceOf( WP_Error::class, $result );

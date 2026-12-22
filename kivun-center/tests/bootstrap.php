@@ -150,6 +150,28 @@ final class Kivun_Test_State {
 	public static array $inline = array();
 
 	/**
+	 * Requests passed to wp_remote_post(), oldest first: [url, args].
+	 *
+	 * @var array<int,array{url:string,args:array}>
+	 */
+	public static array $http = array();
+
+	/**
+	 * What wp_remote_post() answers: a response array, a WP_Error, or a
+	 * callable given (url, args) that returns one of those.
+	 *
+	 * @var mixed
+	 */
+	public static $http_response = null;
+
+	/**
+	 * Events scheduled with wp_schedule_single_event(): [time, hook, args].
+	 *
+	 * @var array<int,array{time:int,hook:string,args:array}>
+	 */
+	public static array $cron = array();
+
+	/**
 	 * Forget everything, so tests do not leak into one another.
 	 *
 	 * @return void
@@ -174,11 +196,14 @@ final class Kivun_Test_State {
 			$GLOBALS['wpdb']->insert_id       = 0;
 			$GLOBALS['wpdb']->queries         = array();
 		}
-		self::$timezone     = 'Asia/Jerusalem';
-		self::$current_post = 0;
-		self::$templates    = array();
-		self::$enqueued     = array();
-		self::$inline       = array();
+		self::$timezone      = 'Asia/Jerusalem';
+		self::$current_post  = 0;
+		self::$templates     = array();
+		self::$enqueued      = array();
+		self::$inline        = array();
+		self::$http          = array();
+		self::$http_response = null;
+		self::$cron          = array();
 
 		// Whether an address has already been written to is remembered for
 		// the rest of the request, which across tests is the rest of the run.
@@ -1459,14 +1484,32 @@ class WP_Error {
 	private string $message;
 
 	/**
+	 * The data passed along with it.
+	 *
+	 * @var mixed
+	 */
+	private $data;
+
+	/**
 	 * Build an error.
 	 *
 	 * @param string $code    The code.
 	 * @param string $message The message.
+	 * @param mixed  $data    Data, as WordPress keeps it.
 	 */
-	public function __construct( string $code = '', string $message = '' ) {
+	public function __construct( string $code = '', string $message = '', $data = null ) {
 		$this->code    = $code;
 		$this->message = $message;
+		$this->data    = $data;
+	}
+
+	/**
+	 * The data passed along with it.
+	 *
+	 * @return mixed
+	 */
+	public function get_error_data() {
+		return $this->data;
 	}
 
 	/**
@@ -1682,6 +1725,108 @@ class Kivun_Test_Wpdb {
 
 $GLOBALS['wpdb'] = new Kivun_Test_Wpdb();
 
+// ── HTTP and cron ─────────────────────────────────────────────────────────────
+
+if ( ! defined( 'ARRAY_A' ) ) {
+	define( 'ARRAY_A', 'ARRAY_A' );
+}
+
+/**
+ * Record a POST and answer with Kivun_Test_State::$http_response.
+ *
+ * @param string $url  Where.
+ * @param array  $args The request.
+ * @return array|WP_Error
+ */
+function wp_remote_post( string $url, array $args = array() ) {
+	Kivun_Test_State::$http[] = array(
+		'url'  => $url,
+		'args' => $args,
+	);
+	$answer                   = Kivun_Test_State::$http_response;
+	if ( is_callable( $answer ) ) {
+		$answer = $answer( $url, $args );
+	}
+	return null === $answer
+		? array(
+			'response' => array( 'code' => 200 ),
+			'body'     => '{"ok":true,"status":"created","id":1}',
+		)
+		: $answer;
+}
+
+/**
+ * The status code of a response.
+ *
+ * @param array|WP_Error $response The response.
+ * @return int|string
+ */
+function wp_remote_retrieve_response_code( $response ) {
+	return is_array( $response ) ? (int) ( $response['response']['code'] ?? 0 ) : '';
+}
+
+/**
+ * The body of a response.
+ *
+ * @param array|WP_Error $response The response.
+ * @return string
+ */
+function wp_remote_retrieve_body( $response ): string {
+	return is_array( $response ) ? (string) ( $response['body'] ?? '' ) : '';
+}
+
+/**
+ * Record a one-off event.
+ *
+ * @param int    $timestamp When.
+ * @param string $hook      The action.
+ * @param array  $args      Its arguments.
+ * @return bool
+ */
+function wp_schedule_single_event( int $timestamp, string $hook, array $args = array() ): bool {
+	Kivun_Test_State::$cron[] = array(
+		'time' => $timestamp,
+		'hook' => $hook,
+		'args' => $args,
+	);
+	return true;
+}
+
+/**
+ * When an event with these arguments is next due, or false.
+ *
+ * @param string $hook The action.
+ * @param array  $args Its arguments.
+ * @return int|false
+ */
+function wp_next_scheduled( string $hook, array $args = array() ) {
+	foreach ( Kivun_Test_State::$cron as $event ) {
+		if ( $event['hook'] === $hook && $event['args'] === $args ) {
+			return $event['time'];
+		}
+	}
+	return false;
+}
+
+/**
+ * Take back a scheduled event.
+ *
+ * @param int    $timestamp When it was due.
+ * @param string $hook      The action.
+ * @param array  $args      Its arguments.
+ * @return bool
+ */
+function wp_unschedule_event( int $timestamp, string $hook, array $args = array() ): bool {
+	foreach ( Kivun_Test_State::$cron as $i => $event ) {
+		if ( $event['time'] === $timestamp && $event['hook'] === $hook && $event['args'] === $args ) {
+			unset( Kivun_Test_State::$cron[ $i ] );
+			Kivun_Test_State::$cron = array_values( Kivun_Test_State::$cron );
+			return true;
+		}
+	}
+	return false;
+}
+
 // ── The plugin ────────────────────────────────────────────────────────────────
 
 require_once KIVUN_DIR . 'admin/class-kivun-admin-settings.php';
@@ -1701,6 +1846,7 @@ foreach ( array(
 	'class-kivun-share-image',
 	'class-kivun-holland',
 	'class-kivun-holland-dashboard',
+	'class-kivun-lead-webhook',
 ) as $kivun_test_class ) {
 	require_once KIVUN_DIR . 'includes/' . $kivun_test_class . '.php';
 }
