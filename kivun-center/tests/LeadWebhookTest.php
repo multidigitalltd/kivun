@@ -295,6 +295,59 @@ final class LeadWebhookTest extends TestCase {
 	}
 
 	/**
+	 * A 200 is not an acknowledgement by itself: a maintenance page, a login
+	 * page or an empty body must not count as "received", and is tried again.
+	 *
+	 * @return void
+	 */
+	public function test_a_200_that_is_not_the_documented_answer_is_tried_again(): void {
+		$this->serve( $this->landing_lead() );
+
+		foreach ( array(
+			'<html><body><h1>Maintenance</h1> back soon</body></html>' => 'Maintenance back soon',
+			''                                => 'ריקה',
+			'{"ok":"yes","status":"created"}' => 'לא מזוהה',
+			'{"ok":true}'                     => 'לא מזוהה',
+			'{"ok":true,"status":"queued"}'   => 'לא מזוהה',
+		) as $body => $said ) {
+			Kivun_Test_State::$cron          = array();
+			Kivun_Test_State::$http_response = array(
+				'response' => array( 'code' => 200 ),
+				'body'     => (string) $body,
+			);
+
+			$result = Kivun_Lead_Webhook::send( 7, 1 );
+
+			$this->assertInstanceOf( WP_Error::class, $result, 'counted as received: ' . $body );
+			$this->assertStringContainsString( $said, $result->get_error_message() );
+			$this->assertSame( array( 7, 2, 'lead' ), Kivun_Test_State::$cron[0]['args'] ?? null, 'not tried again: ' . $body );
+			$this->assertFalse( Kivun_Lead_Webhook::log()[0]['ok'] );
+		}
+	}
+
+	/**
+	 * The test button does not report success on an unrecognised answer.
+	 *
+	 * @return void
+	 */
+	public function test_the_test_button_does_not_confirm_a_page_for_an_answer(): void {
+		kivun_test_set_caps( array( 'manage_options' ) );
+		$_POST                           = array( 'phone' => '0509999999' );
+		Kivun_Test_State::$http_response = array(
+			'response' => array( 'code' => 200 ),
+			'body'     => '<html>Please log in</html>',
+		);
+
+		try {
+			Kivun_Lead_Webhook::ajax_test();
+			$this->fail( 'expected an answer' );
+		} catch ( Kivun_Test_Json $answer ) {
+			$this->assertFalse( $answer->ok );
+			$this->assertStringContainsString( 'Please log in', $answer->data['message'] );
+		}
+	}
+
+	/**
 	 * A refusal in the body is a refusal, even with a 200 — and is not
 	 * tried again, since it would be refused again.
 	 *

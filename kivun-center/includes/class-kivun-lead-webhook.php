@@ -408,6 +408,24 @@ class Kivun_Lead_Webhook {
 			return new \WP_Error( 'kivun_lead_webhook_' . $code, $message, array( 'status' => $code ) );
 		}
 
+		// A 200 is not yet an acknowledgement: a maintenance page, a login
+		// page or an empty body comes back as 200 too, and taking that for
+		// "received" loses the lead without a word. Only the answer the
+		// system documented counts; anything else is treated as an outage —
+		// status 0, so it is tried again.
+		if ( true !== ( $answer['ok'] ?? null ) || ! in_array( $answer['status'] ?? null, array( 'created', 'existing' ), true ) ) {
+			$snippet = trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( $raw ) ) );
+			return new \WP_Error(
+				'kivun_lead_webhook_unrecognised',
+				'' !== $snippet
+					/* translators: 1: HTTP status code, 2: the start of the response. */
+					? sprintf( __( 'תשובה לא מזוהה מהמערכת (%1$d): %2$s', 'kivun' ), $code, mb_substr( $snippet, 0, 120 ) )
+					/* translators: %d: HTTP status code. */
+					: sprintf( __( 'תשובה ריקה מהמערכת (%d).', 'kivun' ), $code ),
+				array( 'status' => 0 )
+			);
+		}
+
 		return array(
 			'status' => (string) ( $answer['status'] ?? '' ),
 			'id'     => isset( $answer['id'] ) ? (string) $answer['id'] : '',
