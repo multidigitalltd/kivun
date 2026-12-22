@@ -289,6 +289,8 @@ class Kivun_Admin_Settings {
 				'webhook_url'                => esc_url_raw( wp_unslash( $_POST['webhook_url'] ?? '' ) ),
 				'forms_router_email'         => sanitize_email( wp_unslash( $_POST['forms_router_email'] ?? '' ) ),
 				'forms_router_webhook'       => esc_url_raw( wp_unslash( $_POST['forms_router_webhook'] ?? '' ) ),
+				'lead_webhook_url'           => trim( esc_url_raw( wp_unslash( $_POST['lead_webhook_url'] ?? '' ), array( 'https', 'http' ) ) ),
+				'lead_webhook_source'        => sanitize_text_field( wp_unslash( $_POST['lead_webhook_source'] ?? '' ) ),
 				'coordinators_male'          => sanitize_textarea_field( wp_unslash( $_POST['coordinators_male'] ?? '' ) ),
 				'coordinators_female'        => sanitize_textarea_field( wp_unslash( $_POST['coordinators_female'] ?? '' ) ),
 				'coordinators_forms'         => sanitize_textarea_field( wp_unslash( $_POST['coordinators_forms'] ?? '' ) ),
@@ -565,6 +567,97 @@ class Kivun_Admin_Settings {
 							<?php esc_html_e( 'POST (JSON) יישלח לכתובת זו בכל ליד, הרשמה או מועמדות חדשה.', 'kivun' ); ?><br>
 							<?php esc_html_e( 'משדות: event, post_id, post_title, name, email, phone, message, timestamp.', 'kivun' ); ?>
 						</p>
+					</td>
+				</tr>
+				<tr>
+					<th colspan="2" style="padding-top:20px"><h2 style="margin:0"><?php esc_html_e( 'שליחת כל הלידים למערכת הניהול', 'kivun' ); ?></h2>
+					<p class="description" style="font-weight:400"><?php esc_html_e( 'כל ליד שנקלט באתר — הרשמה, מתעניין/ת, דף נחיתה, סדנה, אירוע, טופס Elementor, שאלון הולנד (בלי ת"ז ותשובות) והגשת מועמדות למשרה — נשלח לכתובת הזו בפורמט JSON: name, phone, email, city, form, subject, message, source, utm_source, utm_medium, utm_campaign, ושדות נוספים לכרטיס הפונה. השליחה רצה אחרי שהגולש כבר קיבל תשובה, וכישלון רגעי נשלח שוב אוטומטית.', 'kivun' ); ?></p></th>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'כתובת השליחה', 'kivun' ); ?></th>
+					<td>
+						<input type="password" name="lead_webhook_url" value="<?php echo esc_attr( $o( 'lead_webhook_url' ) ); ?>" class="large-text" dir="ltr" autocomplete="off" spellcheck="false" placeholder="https://...">
+						<p class="description"><?php esc_html_e( 'הכתובת שקיבלתם ממערכת הניהול. היא כוללת מפתח אבטחה, ולכן מוצגת מוסתרת ונשמרת רק כאן — לא בקוד. השאירו ריק כדי לכבות את השליחה.', 'kivun' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'שם המקור (source)', 'kivun' ); ?></th>
+					<td>
+						<input type="text" name="lead_webhook_source" value="<?php echo esc_attr( $o( 'lead_webhook_source' ) ); ?>" class="regular-text" placeholder="<?php echo esc_attr__( 'אתר כיוון', 'kivun' ); ?>">
+						<p class="description"><?php esc_html_e( 'מה שיופיע בשדה source בכל ליד. ריק = "אתר כיוון".', 'kivun' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'פנייה לבדיקה', 'kivun' ); ?></th>
+					<td>
+						<input type="tel" class="regular-text kivun-lead-hook-phone" dir="ltr" placeholder="<?php echo esc_attr__( 'טלפון', 'kivun' ); ?>">
+						<input type="email" class="regular-text kivun-lead-hook-email" dir="ltr" placeholder="<?php echo esc_attr__( 'אימייל', 'kivun' ); ?>">
+						<button type="button" class="button kivun-lead-hook-test" data-nonce="<?php echo esc_attr( wp_create_nonce( 'kivun_lead_webhook' ) ); ?>">
+							<?php esc_html_e( 'שליחת פנייה לבדיקה', 'kivun' ); ?>
+						</button>
+						<p class="description"><?php esc_html_e( 'שמרו את ההגדרות קודם. נשלחת פנייה אחת בשם "פנייה לבדיקה – אתר כיוון" לטלפון או לאימייל שתזינו (צריך לפחות אחד מהם), ומוצגת התשובה של המערכת.', 'kivun' ); ?></p>
+						<div class="kivun-lead-hook-result" style="margin-top:10px"></div>
+						<?php $kivun_lead_log = Kivun_Lead_Webhook::log(); ?>
+						<?php if ( $kivun_lead_log ) : ?>
+							<details style="margin-top:8px"<?php echo empty( $kivun_lead_log[0]['ok'] ) ? ' open' : ''; ?>>
+								<summary><strong><?php esc_html_e( 'שליחות אחרונות', 'kivun' ); ?></strong>
+									— <?php echo esc_html( (string) $kivun_lead_log[0]['time'] ); ?>
+									— <span style="color:<?php echo empty( $kivun_lead_log[0]['ok'] ) ? '#b32d2e' : '#008a20'; ?>"><?php echo esc_html( (string) $kivun_lead_log[0]['detail'] ); ?></span>
+								</summary>
+								<table class="widefat striped" style="margin-top:6px;max-width:900px">
+									<tbody>
+									<?php foreach ( $kivun_lead_log as $kivun_entry ) : ?>
+										<tr>
+											<td style="white-space:nowrap"><?php echo esc_html( (string) ( $kivun_entry['time'] ?? '' ) ); ?></td>
+											<td><?php echo esc_html( (string) ( $kivun_entry['name'] ?? '' ) ); ?></td>
+											<td><?php echo esc_html( (string) ( $kivun_entry['form'] ?? '' ) ); ?></td>
+											<td style="color:<?php echo empty( $kivun_entry['ok'] ) ? '#b32d2e' : '#008a20'; ?>"><?php echo esc_html( (string) ( $kivun_entry['detail'] ?? '' ) ); ?></td>
+										</tr>
+									<?php endforeach; ?>
+									</tbody>
+								</table>
+							</details>
+						<?php endif; ?>
+						<script>
+						( function () {
+							var btn = document.querySelector( '.kivun-lead-hook-test' );
+							var box = document.querySelector( '.kivun-lead-hook-result' );
+							if ( ! btn || ! box ) { return; }
+
+							var esc = function ( t ) {
+								var d = document.createElement( 'div' );
+								d.textContent = String( t == null ? '' : t );
+								return d.innerHTML;
+							};
+
+							btn.addEventListener( 'click', function () {
+								btn.disabled = true;
+								box.innerHTML = '<em><?php echo esc_js( __( 'שולח…', 'kivun' ) ); ?></em>';
+
+								var body = new URLSearchParams();
+								body.append( 'action', 'kivun_lead_webhook_test' );
+								body.append( 'nonce', btn.dataset.nonce );
+								body.append( 'phone', document.querySelector( '.kivun-lead-hook-phone' ).value );
+								body.append( 'email', document.querySelector( '.kivun-lead-hook-email' ).value );
+
+								fetch( ajaxurl, { method: 'POST', credentials: 'same-origin', body: body } )
+									.then( function ( r ) { return r.json(); } )
+									.then( function ( res ) {
+										btn.disabled = false;
+										if ( ! res.success ) {
+											box.innerHTML = '<div class="notice notice-error inline"><p>' + esc( res.data && res.data.message ) + '</p></div>';
+											return;
+										}
+										box.innerHTML = '<div class="notice notice-success inline"><p><strong>' + esc( res.data.message ) + '</strong>'
+											+ ( res.data.id ? ' (#' + esc( res.data.id ) + ')' : '' ) + '</p></div>';
+									} )
+									.catch( function () {
+										btn.disabled = false;
+										box.innerHTML = '<div class="notice notice-error inline"><p><?php echo esc_js( __( 'הבקשה נכשלה.', 'kivun' ) ); ?></p></div>';
+									} );
+							} );
+						} () );
+						</script>
 					</td>
 				</tr>
 				<tr>

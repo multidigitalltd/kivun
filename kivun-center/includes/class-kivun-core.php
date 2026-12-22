@@ -51,6 +51,7 @@ class Kivun_Core {
 		Kivun_Mercaz::init();
 		Kivun_Mercaz_Sync::init();
 		Kivun_CRM_Webhook::init();
+		Kivun_Lead_Webhook::init();
 		Kivun_Phones::init();
 		Kivun_Duplicate::init();
 		Kivun_Thank_You::init();
@@ -142,6 +143,7 @@ class Kivun_Core {
 			'class-kivun-mercaz',
 			'class-kivun-mercaz-sync',
 			'class-kivun-crm-webhook',
+			'class-kivun-lead-webhook',
 			'class-kivun-phones',
 			'class-kivun-duplicate',
 			'class-kivun-thank-you',

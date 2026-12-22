@@ -711,6 +711,15 @@ class Kivun_Jobs {
 			wp_send_json_error( array( 'message' => $message ) );
 		}
 
+		/**
+		 * A new row is in kivun_applications — announced now, while
+		 * insert_id is still this row's: the mail and the rota below write
+		 * options, which can move it.
+		 *
+		 * @param int $application_id The row id.
+		 */
+		do_action( 'kivun_application_saved', (int) $wpdb->insert_id );
+
 		$details = compact( 'name', 'email', 'phone', 'message', 'gender', 'address' )
 			+ array(
 				'cv_path'   => $cv_path,
