@@ -2641,6 +2641,40 @@
 		}
 	});
 
+	// ── A recurring workshop's dates ────────────────────────────────────────────
+	// A list of date boxes, each submitted as session_dates[]. "הוספת מועד"
+	// copies the first row empty; removing the last row empties it instead,
+	// so there is always a box to type the next date into.
+	document.addEventListener('click', function (e) {
+		var add = e.target.closest('.kivun-sessdate-add');
+		var remove = e.target.closest('.kivun-sessdate-remove');
+		var box = (add || remove) && (add || remove).closest('[data-session-dates]');
+		if (!box) { return; }
+		var list = box.querySelector('.kivun-cc-sessdates__list');
+		var rows = list.querySelectorAll('.kivun-cc-sessdate');
+
+		if (add) {
+			var row = rows[0].cloneNode(true);
+			var tag = row.querySelector('.kivun-cc-sessdate__tag');
+			if (tag) { tag.remove(); }
+			row.removeAttribute('data-state');
+			row.querySelector('input').value = '';
+			list.appendChild(row);
+			row.querySelector('input').focus();
+			return;
+		}
+
+		var mine = remove.closest('.kivun-cc-sessdate');
+		if (rows.length > 1) {
+			mine.remove();
+		} else {
+			mine.querySelector('input').value = '';
+			var only = mine.querySelector('.kivun-cc-sessdate__tag');
+			if (only) { only.remove(); }
+			mine.removeAttribute('data-state');
+		}
+	});
+
 	// ── The wizard's file zones ─────────────────────────────────────────────────
 	// The real file input sits inside each zone and does the work; what shows is
 	// the design's pill and a line for the file's name. That line is the one

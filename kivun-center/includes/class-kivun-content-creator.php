@@ -242,6 +242,7 @@ class Kivun_Content_Creator {
 			'session_valid'    => '',
 			'session_repeat'   => '',
 			'session_next'     => '',
+			'session_dates'    => array(),
 			'event_date'       => '',
 			'event_time'       => '',
 			'event_location'   => '',
@@ -297,6 +298,7 @@ class Kivun_Content_Creator {
 			$v['session_valid']    = (string) get_post_meta( $group_posts['session'], '_kivun_session_valid_until', true );
 			$v['session_repeat']   = (string) get_post_meta( $group_posts['session'], '_kivun_session_recurring', true );
 			$v['session_next']     = (string) get_post_meta( $group_posts['session'], '_kivun_session_next_open', true );
+			$v['session_dates']    = kivun_session_clean_dates( get_post_meta( $group_posts['session'], '_kivun_session_dates', true ) );
 		}
 		if ( isset( $group_posts['event'] ) ) {
 			$eid                 = (int) $group_posts['event'];
@@ -585,6 +587,10 @@ class Kivun_Content_Creator {
 							<label class="kivun-lp-sub"><?php esc_html_e( 'תוקף ההרשמה (עד תאריך)', 'kivun' ); ?></label>
 							<input type="date" name="session_valid_until" class="kivun-lp-input" dir="ltr" value="<?php echo esc_attr( $v['session_valid'] ); ?>">
 							<label class="kivun-lp-sub"><input type="checkbox" name="session_recurring" value="1" <?php checked( '1', $v['session_repeat'] ); ?>> <?php esc_html_e( 'סדנה קבועה (שוטפת) — חוזרת במחזורים', 'kivun' ); ?></label>
+							<label class="kivun-lp-sub"><?php esc_html_e( 'מועדי הסדנה (לסדנה קבועה)', 'kivun' ); ?></label>
+							<?php foreach ( array_merge( $v['session_dates'], array( '', '' ) ) as $kivun_session_day ) : ?>
+								<input type="date" name="session_dates[]" class="kivun-lp-input" dir="ltr" value="<?php echo esc_attr( $kivun_session_day ); ?>" aria-label="<?php esc_attr_e( 'מועד', 'kivun' ); ?>">
+							<?php endforeach; ?>
 							<label class="kivun-lp-sub"><?php esc_html_e( 'המחזור הבא נפתח ב־', 'kivun' ); ?></label>
 							<input type="date" name="session_next_open" class="kivun-lp-input" dir="ltr" value="<?php echo esc_attr( $v['session_next'] ); ?>">
 							<p class="kivun-lp-hint"><?php esc_html_e( 'אחרי תאריך התוקף ההרשמה נשמרת למחזור הבא. בסדנה קבועה הדף מציג מתי המחזור הבא נפתח. לפתיחת מחזור חדש — עדכנו את התאריכים.', 'kivun' ); ?></p>
@@ -1255,6 +1261,9 @@ class Kivun_Content_Creator {
 						// one-off does not go on announcing a cycle.
 						'_kivun_session_recurring'   => empty( $_POST['session_recurring'] ) ? '' : '1',
 						'_kivun_session_next_open'   => empty( $_POST['session_recurring'] ) ? '' : self::valid_date( sanitize_text_field( wp_unslash( $_POST['session_next_open'] ?? '' ) ) ),
+						// Its dates, earliest first, each once. Kept with the
+						// switch, like the date above.
+						'_kivun_session_dates'       => empty( $_POST['session_recurring'] ) ? array() : kivun_session_clean_dates( array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['session_dates'] ?? array() ) ) ),
 					),
 					$cta
 				),
@@ -3553,6 +3562,59 @@ class Kivun_Content_Creator {
 									<span class="kivun-cf-track" aria-hidden="true"></span>
 									<span><?php esc_html_e( 'סדנה קבועה (שוטפת) — חוזרת במחזורים', 'kivun' ); ?></span>
 								</label>
+								<?php
+								/*
+								 * The dates it runs on — the same workshop five
+								 * times in a month is five dates here. Sign-up
+								 * is always for the nearest still ahead, and
+								 * moves on the day after it. Past dates stay
+								 * listed, marked, so the list is what happened
+								 * as well as what is coming. One empty row more
+								 * than there are dates, for the next one.
+								 */
+								$kivun_today = current_time( 'Y-m-d' );
+								$kivun_next  = '';
+								foreach ( $v['session_dates'] as $kivun_session_day ) {
+									if ( $kivun_session_day >= $kivun_today ) {
+										$kivun_next = $kivun_session_day;
+										break;
+									}
+								}
+								?>
+								<div class="kivun-cc-fieldset kivun-cc-sessnext kivun-cc-sessdates" data-session-dates>
+									<span class="kivun-cc-sub" id="kivun-ccf-session-dates"><?php esc_html_e( 'מועדי הסדנה', 'kivun' ); ?></span>
+									<ul class="kivun-cc-sessdates__list" aria-labelledby="kivun-ccf-session-dates">
+										<?php foreach ( array_merge( $v['session_dates'], array( '' ) ) as $kivun_session_day ) : ?>
+											<?php
+											if ( '' === $kivun_session_day ) {
+												$kivun_day_state = '';
+											} elseif ( $kivun_session_day === $kivun_next ) {
+												$kivun_day_state = 'next';
+											} elseif ( $kivun_session_day < $kivun_today ) {
+												$kivun_day_state = 'past';
+											} else {
+												$kivun_day_state = '';
+											}
+											?>
+											<li class="kivun-cc-sessdate" <?php echo '' !== $kivun_day_state ? 'data-state="' . esc_attr( $kivun_day_state ) . '"' : ''; ?>>
+												<input type="date" name="session_dates[]" class="kivun-cc-input kivun-cc-input--lg" dir="ltr" value="<?php echo esc_attr( $kivun_session_day ); ?>" aria-label="<?php esc_attr_e( 'מועד', 'kivun' ); ?>">
+												<button type="button" class="kivun-cc-iconbtn kivun-cc-iconbtn--danger kivun-sessdate-remove" title="<?php esc_attr_e( 'הסרת המועד', 'kivun' ); ?>">
+													<?php echo kivun_icon( 'l-trash' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static, escaped SVG. ?>
+													<span class="kivun-sr-only"><?php esc_html_e( 'הסרת המועד', 'kivun' ); ?></span>
+												</button>
+												<?php if ( 'next' === $kivun_day_state ) : ?>
+													<span class="kivun-cc-sessdate__tag"><?php esc_html_e( 'ההרשמה עכשיו', 'kivun' ); ?></span>
+												<?php elseif ( 'past' === $kivun_day_state ) : ?>
+													<span class="kivun-cc-sessdate__tag"><?php esc_html_e( 'עבר', 'kivun' ); ?></span>
+												<?php endif; ?>
+											</li>
+										<?php endforeach; ?>
+									</ul>
+									<button type="button" class="kivun-cf-add-btn kivun-sessdate-add">
+										<?php echo kivun_icon( 'plus' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static, escaped SVG. ?><?php esc_html_e( 'הוספת מועד', 'kivun' ); ?>
+									</button>
+									<p class="kivun-cc-dothint"><?php esc_html_e( 'ההרשמה פתוחה תמיד למועד הקרוב, וביום שאחריו עוברת לבא בתור. כל נרשם נשמר עם המועד שלו, ובלידים אפשר לסנן לפיו. כשיש מועדים, הם קובעים — לא „פתוחה עד".', 'kivun' ); ?></p>
+								</div>
 								<div class="kivun-cc-fieldset kivun-cc-sessnext">
 									<label class="kivun-cc-sub" for="kivun-ccf-session-next"><?php esc_html_e( 'המחזור הבא נפתח ב־', 'kivun' ); ?></label>
 									<input type="date" id="kivun-ccf-session-next" name="session_next_open" class="kivun-cc-input kivun-cc-input--lg" dir="ltr" value="<?php echo esc_attr( $v['session_next'] ); ?>">
@@ -4290,7 +4352,10 @@ class Kivun_Content_Creator {
 			// A recurring workshop, and when its next cycle opens if that is
 			// set and still ahead.
 			if ( 'kivun_session' === $p->post_type && kivun_session_is_recurring( (int) $p->ID ) ) {
-				$groups[ $g ]['repeat'] = kivun_session_cycle( (int) $p->ID )['next'];
+				$cycle                  = kivun_session_cycle( (int) $p->ID );
+				$groups[ $g ]['repeat'] = $cycle['next'];
+				// With dates, the nearest one says more than the next cycle.
+				$groups[ $g ]['repeat_date'] = $cycle['date'];
 			}
 			// A group counts as published as soon as any of its posts is live;
 			// short of that, report the most informative state it is actually
@@ -4414,7 +4479,10 @@ class Kivun_Content_Creator {
 					/* translators: %d: number of questions on the landing page's own form. */
 					$meta[] = sprintf( _n( 'טופס מותאם · %d שאלה', 'טופס מותאם · %d שאלות', (int) $g['form'], 'kivun' ), (int) $g['form'] );
 				}
-				if ( isset( $g['repeat'] ) ) {
+				if ( isset( $g['repeat'] ) && '' !== (string) ( $g['repeat_date'] ?? '' ) ) {
+					/* translators: %s: the nearest of the workshop's dates. */
+					$meta[] = sprintf( __( 'סדנה שוטפת · המועד הקרוב %s', 'kivun' ), kivun_display_date( (string) $g['repeat_date'] ) );
+				} elseif ( isset( $g['repeat'] ) ) {
 					$meta[] = '' !== $g['repeat']
 						/* translators: %s: the day the workshop's next cycle opens. */
 						? sprintf( __( 'סדנה שוטפת · המחזור הבא %s', 'kivun' ), kivun_display_date( (string) $g['repeat'] ) )
@@ -6642,6 +6710,67 @@ class Kivun_Content_Creator {
 	}
 
 	/**
+	 * The workshop dates asked for in the leads filter, each as
+	 * "post id:Y-m-d" — anything else is dropped, so what reaches the query
+	 * is a number and a real date.
+	 *
+	 * @param mixed $raw One value or a list, as the request carried it.
+	 * @return string[]
+	 */
+	public static function session_date_values( $raw ): array {
+		$values = array();
+		foreach ( self::filter_values( $raw ) as $value ) {
+			if ( ! preg_match( '/^(\d+):(\d{4}-\d{2}-\d{2})$/', $value, $m ) || ! (int) $m[1] || ! kivun_session_clean_dates( array( $m[2] ) ) ) {
+				continue;
+			}
+			$values[] = (int) $m[1] . ':' . $m[2];
+		}
+
+		return array_values( array_unique( $values ) );
+	}
+
+	/**
+	 * The workshop dates the leads filter offers: every workshop and date
+	 * somebody signed up for, with how many did. Read from the sign-ups, not
+	 * from the workshops' lists, so a date taken off a list — or a workshop
+	 * since deleted — still finds the people who came to it.
+	 *
+	 * @return array<int,array{value:string,label:string}> Workshop by
+	 *         workshop, latest date first.
+	 */
+	public static function session_date_choices(): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$rows = (array) $wpdb->get_results(
+			"SELECT r.course_id, r.session_date, COUNT(*) AS n, p.post_title
+			 FROM {$wpdb->prefix}kivun_registrations r
+			 LEFT JOIN {$wpdb->posts} p ON p.ID = r.course_id
+			 WHERE r.session_date <> '' AND r.type <> 'holland'
+			 GROUP BY r.course_id, r.session_date, p.post_title
+			 ORDER BY p.post_title ASC, r.course_id ASC, r.session_date DESC"
+		);
+
+		$choices = array();
+		foreach ( $rows as $row ) {
+			$title     = trim( (string) ( $row->post_title ?? '' ) );
+			$choices[] = array(
+				'value' => (int) $row->course_id . ':' . (string) $row->session_date,
+				// The date first: a chosen value shows in the narrow box as
+				// the start of its label, and the date is what was chosen.
+				'label' => sprintf(
+					'%1$s · %2$s (%3$d)',
+					kivun_display_date( (string) $row->session_date ),
+					'' !== $title ? $title : __( 'סדנה שנמחקה', 'kivun' ),
+					(int) $row->n
+				),
+			);
+		}
+
+		return $choices;
+	}
+
+	/**
 	 * What the leads table's filters ask for, read from a request, and the
 	 * WHERE conditions that ask it.
 	 *
@@ -6670,6 +6799,7 @@ class Kivun_Content_Creator {
 		$gender_filter     = self::filter_values( $query['kivun_lgender'] ?? array() );
 		$city_filter       = self::filter_values( $query['kivun_lcity'] ?? array() );
 		$city_other_filter = self::filter_values( $query['kivun_lcity_other'] ?? array() );
+		$sdate_filter      = self::session_date_values( $query['kivun_ldate'] ?? array() );
 		$search            = isset( $query['kivun_ls'] ) ? sanitize_text_field( (string) $query['kivun_ls'] ) : '';
 		$date_from         = isset( $query['kivun_lfrom'] ) ? sanitize_text_field( (string) $query['kivun_lfrom'] ) : '';
 		$date_to           = isset( $query['kivun_lto'] ) ? sanitize_text_field( (string) $query['kivun_lto'] ) : '';
@@ -6759,6 +6889,17 @@ class Kivun_Content_Creator {
 				$conds[] = $wpdb->prepare( "r.city IN ( {$marks} )", $city_values );
 			}
 		}
+		// A recurring workshop's dates: each choice is the workshop and the
+		// day together, so two workshops that both ran on the 5th are two
+		// choices, and several are joined with OR — "the 5th and the 19th".
+		if ( $sdate_filter ) {
+			$sdate_parts = array();
+			foreach ( $sdate_filter as $sdate_value ) {
+				list( $sdate_post, $sdate_day ) = explode( ':', $sdate_value, 2 );
+				$sdate_parts[]                  = $wpdb->prepare( '( r.course_id = %d AND r.session_date = %s )', (int) $sdate_post, $sdate_day );
+			}
+			$conds[] = '( ' . implode( ' OR ', $sdate_parts ) . ' )';
+		}
 		if ( '' !== $search ) {
 			$like = '%' . $wpdb->esc_like( $search ) . '%';
 			// Source is searchable too, so a campaign link's lead count can hand
@@ -6780,6 +6921,7 @@ class Kivun_Content_Creator {
 			'gender'        => $gender_filter,
 			'city'          => $city_filter,
 			'city_other'    => $city_other_filter,
+			'session_date'  => $sdate_filter,
 			'search'        => $search,
 			'from'          => $date_from,
 			'to'            => $date_to,
@@ -6823,6 +6965,7 @@ class Kivun_Content_Creator {
 		$gender_filter     = $filters['gender'];
 		$city_filter       = $filters['city'];
 		$city_other_filter = $filters['city_other'];
+		$sdate_filter      = $filters['session_date'];
 		$search            = $filters['search'];
 		$date_from         = $filters['from'];
 		$date_to           = $filters['to'];
@@ -6909,6 +7052,9 @@ class Kivun_Content_Creator {
 		if ( $city_other_filter ) {
 			$base_args['kivun_lcity_other'] = $city_other_filter;
 		}
+		if ( $sdate_filter ) {
+			$base_args['kivun_ldate'] = $sdate_filter;
+		}
 		if ( '' !== $search ) {
 			$base_args['kivun_ls'] = $search;
 		}
@@ -6969,7 +7115,11 @@ class Kivun_Content_Creator {
 			$lead_min     += $lead_col[1];
 		}
 
-		$filtered = $content_filter || $type_filter || $status_filter || $gender_filter || $city_filter || $city_other_filter || '' !== $search || '' !== $date_from || '' !== $date_to;
+		$filtered = $content_filter || $type_filter || $status_filter || $gender_filter || $city_filter || $city_other_filter || $sdate_filter || '' !== $search || '' !== $date_from || '' !== $date_to;
+
+		// The recurring workshops' dates, offered once anybody has signed up
+		// for one.
+		$sdate_choices = self::session_date_choices();
 		?>
 		<div class="kivun-cc-front kivun-leads">
 			<div class="kivun-leads-head">
@@ -7098,6 +7248,16 @@ class Kivun_Content_Creator {
 							<?php endforeach; ?>
 						</select>
 					</div>
+					<?php if ( $sdate_choices ) : ?>
+						<div class="kivun-leads-pick">
+							<label class="kivun-sr-only" for="kivun-lf-sdate"><?php esc_html_e( 'סינון לפי מועד סדנה', 'kivun' ); ?></label>
+							<select id="kivun-lf-sdate" name="kivun_ldate[]" multiple class="kivun-pick-src" data-pick-label="<?php esc_attr_e( 'סינון לפי מועד סדנה', 'kivun' ); ?>" data-pick-empty="<?php esc_attr_e( 'אין התאמה', 'kivun' ); ?>" data-pick-all="<?php esc_attr_e( 'כל המועדים', 'kivun' ); ?>">
+								<?php foreach ( $sdate_choices as $kivun_sdate ) : ?>
+									<option value="<?php echo esc_attr( $kivun_sdate['value'] ); ?>" <?php echo in_array( $kivun_sdate['value'], $sdate_filter, true ) ? 'selected' : ''; ?>><?php echo esc_html( $kivun_sdate['label'] ); ?></option>
+								<?php endforeach; ?>
+							</select>
+						</div>
+					<?php endif; ?>
 					<div class="kivun-leads-pick">
 						<label class="kivun-sr-only" for="kivun-lf-type"><?php esc_html_e( 'סינון לפי סוג', 'kivun' ); ?></label>
 						<select id="kivun-lf-type" name="kivun_ltype[]" multiple class="kivun-pick-src" data-pick-label="סינון לפי סוג" data-pick-empty="<?php esc_attr_e( 'אין התאמה', 'kivun' ); ?>" data-pick-all="<?php esc_attr_e( 'כל הסוגים', 'kivun' ); ?>">
@@ -7295,6 +7455,14 @@ class Kivun_Content_Creator {
 									<span class="kivun-lead__title"><?php echo esc_html( $row_title ); ?></span>
 								<?php endif; ?>
 								<span class="kivun-lead__type" data-type="<?php echo esc_attr( $row_type ); ?>"><?php echo esc_html( $type_labels[ $row_type ] ?? $row_type ); ?></span>
+								<?php if ( '' !== (string) ( $r->session_date ?? '' ) ) : ?>
+									<span class="kivun-cc-source kivun-lead__sdate">
+										<?php
+										/* translators: %s: the workshop date signed up for, e.g. 05/01/2027. */
+										echo esc_html( sprintf( __( 'מועד: %s', 'kivun' ), kivun_display_date( (string) $r->session_date ) ) );
+										?>
+									</span>
+								<?php endif; ?>
 								<?php if ( '' !== $src['origin'] ) : ?>
 									<span class="kivun-cc-source"><?php echo esc_html( $src['origin'] ); ?></span>
 								<?php endif; ?>

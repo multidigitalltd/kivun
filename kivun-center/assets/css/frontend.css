@@ -7944,3 +7944,15 @@ body.kivun-ty-open { overflow: hidden; }
    only while it is on. */
 .kivun-cc-wizard .kivun-cc-sessrepeat { display: flex; flex-direction: column; gap: 16px; margin-top: 4px; }
 .kivun-cc-wizard .kivun-cc-sessrepeat:not(:has(.kivun-ses-switch:checked)) .kivun-cc-sessnext { display: none; }
+
+/* Its dates: one row each — the date box and its
+   bin, then a word on where it stands. The bin before the word, so the bins
+   line up. The nearest is the one sign-ups go to, so it is the one marked. */
+.kivun-cc-wizard .kivun-cc-sessdates__list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.kivun-cc-wizard .kivun-cc-sessdate { display: flex; align-items: center; gap: 10px; margin: 0; padding: 0; }
+.kivun-cc-wizard .kivun-cc-sessdate .kivun-cc-input { flex: 0 1 240px; min-width: 0; }
+.kivun-cc-wizard .kivun-cc-sessdate[data-state="past"] .kivun-cc-input { color: var(--cc-text-2); }
+.kivun-cc-wizard .kivun-cc-sessdate__tag { flex: none; padding: 4px 10px; border-radius: 999px; background: var(--cc-divider); color: var(--cc-text-2); font-size: 13px; font-weight: 700; line-height: 1.2; }
+.kivun-cc-wizard .kivun-cc-sessdate[data-state="next"] .kivun-cc-sessdate__tag { background: #e6f6ec; color: #1a7a40; }
+.kivun-cc-wizard .kivun-cc-sessdate .kivun-sessdate-remove { flex: none; }
+.kivun-cc-wizard .kivun-cc-sessdates .kivun-sessdate-add { width: auto; max-width: 240px; height: 40px; padding: 0 18px; font-size: 15px; }

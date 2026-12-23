@@ -209,6 +209,10 @@ class Kivun_Installer {
 				// the table and the notification read — this is the machine's
 				// copy, not the only one.
 				'answers'           => 'longtext',
+				// Which of a recurring workshop's dates the sign-up was for,
+				// as Y-m-d. Empty for everything else, and for a sign-up
+				// kept for the next cycle once the last date has passed.
+				'session_date'      => "varchar(10) NOT NULL DEFAULT ''",
 			),
 		);
 
@@ -307,6 +311,7 @@ class Kivun_Installer {
 				utm_campaign varchar(150)       NOT NULL DEFAULT '',
 				utm_content  varchar(150)       NOT NULL DEFAULT '',
 				answers     longtext            NULL,
+				session_date varchar(10)        NOT NULL DEFAULT '',
 				created_at  datetime            NOT NULL DEFAULT CURRENT_TIMESTAMP,
 				PRIMARY KEY (id),
 				KEY course_id (course_id),

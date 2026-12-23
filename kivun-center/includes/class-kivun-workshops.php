@@ -59,7 +59,24 @@ class Kivun_Workshops {
 			return '';
 		}
 
-		if ( 'open' === $cycle['state'] ) {
+		if ( '' !== $cycle['date'] ) {
+			// A recurring workshop with dates: sign-up is for the nearest,
+			// and the ones after it are named so nobody waits for a date
+			// that is already on the calendar.
+			$tone  = 'open';
+			$title = sprintf(
+				/* translators: %s: the workshop date sign-ups are for, e.g. 05/01/2027. */
+				__( 'ההרשמה פתוחה למועד הקרוב: %s', 'kivun' ),
+				kivun_display_date( $cycle['date'] )
+			);
+			$body = $cycle['later']
+				? sprintf(
+					/* translators: %s: the dates after the nearest one, e.g. 12/01/2027, 19/01/2027. */
+					__( 'המועדים הבאים: %s', 'kivun' ),
+					implode( ', ', array_map( 'kivun_display_date', $cycle['later'] ) )
+				)
+				: '';
+		} elseif ( 'open' === $cycle['state'] ) {
 			$tone  = 'open';
 			$title = sprintf(
 				/* translators: %s: the last day of sign-up, e.g. 20/11/2026. */
@@ -185,7 +202,13 @@ class Kivun_Workshops {
 
 		$post_type = get_post_type( $post_id );
 		$cycle     = 'kivun_session' === $post_type ? kivun_session_cycle( $post_id ) : array();
-		if ( 'kivun_session' === $post_type && ! kivun_session_registration_open( $post_id ) && '' !== ( $cycle['next'] ?? '' ) ) {
+		if ( '' !== ( $cycle['date'] ?? '' ) ) {
+			$msg = sprintf(
+				/* translators: %s: the workshop date signed up for, e.g. 05/01/2027. */
+				__( 'ההרשמה התקבלה למועד %s! נציג יצור איתך קשר בהקדם.', 'kivun' ),
+				kivun_display_date( $cycle['date'] )
+			);
+		} elseif ( 'kivun_session' === $post_type && ! kivun_session_registration_open( $post_id ) && '' !== ( $cycle['next'] ?? '' ) ) {
 			$msg = sprintf(
 				/* translators: %s: the day the next cycle opens, e.g. 01/12/2026. */
 				__( 'נרשמת למחזור הבא, שנפתח ב־%s. נעדכן אותך!', 'kivun' ),
@@ -277,16 +300,27 @@ class Kivun_Workshops {
 		// Mark next-cycle sign-ups so staff can tell them apart in the CRM.
 		$status = $is_next_cycle ? 'next_cycle' : 'new_lead';
 
+		// The date a recurring workshop's sign-up is for: the nearest one
+		// still ahead, chosen here rather than by the person, so it moves on
+		// by itself the day after each date. Kept on the row, which is what
+		// the leads table filters by.
+		$session_date = ( 'kivun_session' === $post_type && ! $is_next_cycle ) ? kivun_session_upcoming_date( $post_id ) : '';
+
 		// Duplicate check — phone is mandatory for leads, use it as primary key.
 		global $wpdb;
+		$duplicate_sql = "SELECT id FROM {$wpdb->prefix}kivun_registrations
+			 WHERE course_id = %d AND (phone = %s OR (email != '' AND email = %s))";
+		$duplicate_arg = array( $post_id, $phone, $email ? $email : '__no_email__' );
+		// For a workshop, per date: whoever came on the 5th may well sign up
+		// for the 19th, and that is a second sign-up, not the first one sent
+		// twice. Without dates every row is '' and this is the old check.
+		if ( 'kivun_session' === $post_type ) {
+			$duplicate_sql  .= ' AND session_date = %s';
+			$duplicate_arg[] = $session_date;
+		}
 		$duplicate = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->prepare(
-				"SELECT id FROM {$wpdb->prefix}kivun_registrations
-			 WHERE course_id = %d AND (phone = %s OR (email != '' AND email = %s)) LIMIT 1",
-				$post_id,
-				$phone,
-				$email ? $email : '__no_email__'
-			)
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Built above from literals and the table name, with a placeholder per value.
+			$wpdb->prepare( $duplicate_sql . ' LIMIT 1', $duplicate_arg )
 		);
 		if ( $duplicate ) {
 			return new \WP_Error( 'kivun_duplicate', __( 'פנייתך כבר התקבלה — נציג יחזור אליך בהקדם.', 'kivun' ) );
@@ -314,6 +348,9 @@ class Kivun_Workshops {
 		if ( ! empty( $data['answers'] ) && is_array( $data['answers'] ) ) {
 			$row['answers'] = (string) wp_json_encode( $data['answers'] );
 		}
+		if ( '' !== $session_date ) {
+			$row['session_date'] = $session_date;
+		}
 		// The campaign a lead is credited to is read from these columns, not
 		// from the source text above.
 		foreach ( Kivun_Utm::columns() as $column => $value ) {
@@ -340,8 +377,9 @@ class Kivun_Workshops {
 		// the address that page sends its leads to is who has it.
 		Kivun_Coordinators::attach_to_lead( (int) $wpdb->insert_id, (int) $post_id );
 
-		$notify               = compact( 'name', 'email', 'phone', 'city', 'gender', 'message' );
-		$notify['next_cycle'] = $is_next_cycle;
+		$notify                 = compact( 'name', 'email', 'phone', 'city', 'gender', 'message' );
+		$notify['next_cycle']   = $is_next_cycle;
+		$notify['session_date'] = $session_date;
 		Kivun_Mailer::send_lead_notification( $post_id, $notify, $type, $title );
 		do_action( 'kivun_after_lead', $post_id, compact( 'name', 'email', 'phone', 'city', 'gender', 'message' ) );
 
