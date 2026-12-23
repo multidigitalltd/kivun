@@ -42,6 +42,24 @@ function kivun_get_spots_left( int $post_id ): ?int {
 	}
 
 	global $wpdb;
+
+	// A recurring workshop's places are per date: twenty places five times
+	// a month is twenty on each, and the first date filling up is no reason
+	// to turn away the people coming to the second.
+	$date = kivun_session_upcoming_date( $post_id );
+	if ( '' !== $date ) {
+		$confirmed = (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->prefix}kivun_registrations
+			 WHERE course_id = %d AND session_date = %s AND status NOT IN ('not_relevant','closed')",
+				$post_id,
+				$date
+			)
+		);
+
+		return max( 0, $capacity - $confirmed );
+	}
+
 	$confirmed = (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$wpdb->prepare(
 			"SELECT COUNT(*) FROM {$wpdb->prefix}kivun_registrations
@@ -74,6 +92,13 @@ function kivun_is_full( int $post_id ): bool {
  * @return bool True when registration is open.
  */
 function kivun_session_registration_open( int $post_id ): bool {
+	// A recurring workshop with dates of its own is open while one of them
+	// is still ahead: each date takes sign-ups up to and including its day,
+	// then the next one does. "Open until" is the rule for the rest.
+	if ( kivun_session_dates( $post_id ) ) {
+		return '' !== kivun_session_upcoming_date( $post_id );
+	}
+
 	$valid_until = (string) get_post_meta( $post_id, '_kivun_session_valid_until', true );
 	if ( '' === trim( $valid_until ) ) {
 		return true;
@@ -96,6 +121,78 @@ function kivun_session_is_recurring( int $post_id ): bool {
 }
 
 /**
+ * A list of dates as typed in, cleaned to what can be stored: real Y-m-d
+ * dates, each once, earliest first.
+ *
+ * Shared by the console, wp-admin and the reader below, so a date the form
+ * kept is a date the workshop runs on.
+ *
+ * @param mixed $raw An array of dates, or one string of them separated by
+ *                   commas or spaces.
+ * @return string[]
+ */
+function kivun_session_clean_dates( $raw ): array {
+	if ( is_string( $raw ) ) {
+		$raw = preg_split( '/[\s,]+/', $raw );
+	}
+
+	$dates = array();
+	foreach ( (array) $raw as $value ) {
+		$value = trim( (string) $value );
+		$when  = DateTime::createFromFormat( '!Y-m-d', $value );
+		// Round-tripped, so 2026-02-31 — which PHP would quietly roll on to
+		// March — is not a date anybody chose.
+		if ( $when && $when->format( 'Y-m-d' ) === $value ) {
+			$dates[ $value ] = true;
+		}
+	}
+
+	$dates = array_keys( $dates );
+	sort( $dates );
+
+	return $dates;
+}
+
+/**
+ * The dates a recurring workshop runs on ("סדנה שוטפת" — the same workshop
+ * several times a month), earliest first. The past ones stay on the list:
+ * their sign-ups are still filtered by them.
+ *
+ * Empty for a workshop that is not recurring, whatever is stored: the dates
+ * belong to the switch, as the next-cycle date does.
+ *
+ * @param int $post_id The session (kivun_session) post ID.
+ * @return string[] Y-m-d dates.
+ */
+function kivun_session_dates( int $post_id ): array {
+	if ( ! kivun_session_is_recurring( $post_id ) ) {
+		return array();
+	}
+
+	return kivun_session_clean_dates( get_post_meta( $post_id, '_kivun_session_dates', true ) );
+}
+
+/**
+ * The date a sign-up made today is for: the first of the workshop's dates
+ * that has not passed. The day itself still counts — a workshop in the
+ * evening takes sign-ups that morning — and the day after, sign-up moves on
+ * to the next date by itself.
+ *
+ * @param int $post_id The session (kivun_session) post ID.
+ * @return string Y-m-d, or '' when there are no dates or all have passed.
+ */
+function kivun_session_upcoming_date( int $post_id ): string {
+	$today = current_time( 'Y-m-d' );
+	foreach ( kivun_session_dates( $post_id ) as $date ) {
+		if ( $date >= $today ) {
+			return $date;
+		}
+	}
+
+	return '';
+}
+
+/**
  * Where a workshop's sign-up stands, for the notice on its page and the
  * message after signing up.
  *
@@ -105,8 +202,13 @@ function kivun_session_is_recurring( int $post_id ): bool {
  *             still ahead (otherwise `next` is '').
  * 'none'    — no sign-up date at all, so nothing to say.
  *
+ * A recurring workshop with dates of its own is 'open' while one is ahead:
+ * `date` is the one sign-ups go to (and `until` with it), `later` the dates
+ * after it. Once the last has passed it is 'next', as above. Without dates
+ * both are empty.
+ *
  * @param int $post_id The session (kivun_session) post ID.
- * @return array{state:string,until:string,next:string,recurring:bool}
+ * @return array{state:string,until:string,next:string,recurring:bool,date:string,later:string[]}
  */
 function kivun_session_cycle( int $post_id ): array {
 	$until     = trim( (string) get_post_meta( $post_id, '_kivun_session_valid_until', true ) );
@@ -120,7 +222,19 @@ function kivun_session_cycle( int $post_id ): array {
 		$next = '';
 	}
 
-	if ( '' === $until ) {
+	$dates = kivun_session_dates( $post_id );
+	$date  = kivun_session_upcoming_date( $post_id );
+	$later = array();
+	if ( $dates ) {
+		// The dates decide, not "open until": each is open to its own day.
+		$state = '' !== $date ? 'open' : 'next';
+		$until = $date;
+		foreach ( $dates as $one ) {
+			if ( $one > $date && '' !== $date ) {
+				$later[] = $one;
+			}
+		}
+	} elseif ( '' === $until ) {
 		$state = 'none';
 	} elseif ( $today <= $until ) {
 		$state = 'open';
@@ -133,6 +247,8 @@ function kivun_session_cycle( int $post_id ): array {
 		'until'     => $until,
 		'next'      => $next,
 		'recurring' => $recurring,
+		'date'      => $date,
+		'later'     => $later,
 	);
 }
 

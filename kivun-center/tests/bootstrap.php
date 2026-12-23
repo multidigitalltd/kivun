@@ -1157,7 +1157,14 @@ function wp_date( string $format, ?int $timestamp = null ): string {
  * @return string|int
  */
 function current_time( string $type = 'mysql' ) {
-	return 'timestamp' === $type ? time() : wp_date( 'Y-m-d H:i:s' );
+	if ( 'timestamp' === $type || 'U' === $type ) {
+		return time();
+	}
+
+	// Any other format is a date() format, as in WordPress. Ignoring it
+	// handed 'Y-m-d' callers a whole timestamp, which compares later than
+	// the same day's date and made today look past.
+	return wp_date( 'mysql' === $type ? 'Y-m-d H:i:s' : $type );
 }
 
 // ── URLs ──────────────────────────────────────────────────────────────────────

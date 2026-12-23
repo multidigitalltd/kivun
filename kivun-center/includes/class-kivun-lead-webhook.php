@@ -259,6 +259,8 @@ class Kivun_Lead_Webhook {
 		$extra = array(
 			'utm_content'       => (string) ( $row['utm_content'] ?? '' ),
 			'lead_type'         => $kind,
+			// Which of a recurring workshop's dates the sign-up is for.
+			'session_date'      => kivun_display_date( (string) ( $row['session_date'] ?? '' ) ),
 			'gender'            => (string) ( $row['gender'] ?? '' ),
 			'marketing_consent' => empty( $row['marketing_consent'] ) ? 'לא' : 'כן',
 			'page_url'          => $post_id ? (string) get_permalink( $post_id ) : '',

@@ -140,6 +140,14 @@ class Kivun_Mailer {
 			$subject = sprintf( '[%s] הרשמה למחזור הבא — %s', get_bloginfo( 'name' ), $title );
 		}
 
+		// Which of a recurring workshop's dates it is for, in the subject and
+		// in the list: the same workshop runs several times a month, and the
+		// title alone does not say which time this person is coming to.
+		$session_date = kivun_display_date( (string) ( $data['session_date'] ?? '' ) );
+		if ( '' !== $session_date ) {
+			$subject .= ' · ' . $session_date;
+		}
+
 		$body = sprintf(
 			'<p><strong>%s</strong> — %s</p>
 			<ul>
@@ -152,7 +160,7 @@ class Kivun_Mailer {
 			</ul>
 			<p style="color:#b91c1c;font-weight:bold">⚠️ נא לחזור אל הליד בהקדם.</p>',
 			'workshop' === $type ? 'הרשמה לדף נחיתה' : 'פנייה מתעניין',
-			esc_html( $title ),
+			esc_html( '' !== $session_date ? $title . ' · מועד ' . $session_date : $title ),
 			esc_html( $data['name'] ),
 			esc_html( $data['phone'] ),
 			esc_html( $data['email'] ),

@@ -379,7 +379,10 @@ class Kivun_Export {
 		 */
 		$show_full_source = Kivun_Content_Creator::can_see_full_lead_source();
 
-		$headings = array( 'ID', 'קורס / סדנה' );
+		// The date beside the content: a recurring workshop runs several
+		// times a month, and which time a row signed up for is what a list
+		// of attendees is sorted by. Empty for everything else.
+		$headings = array( 'ID', 'קורס / סדנה', 'מועד הסדנה' );
 		if ( $show_source ) {
 			// Each UTM value in a column of its own. They were already stored
 			// that way and only ever left as one line of prose, which is
@@ -426,7 +429,7 @@ class Kivun_Export {
 		);
 
 		foreach ( $rows as $r ) {
-			$line = array( $r['id'], $r['post_name'] );
+			$line = array( $r['id'], $r['post_name'], kivun_display_date( (string) ( $r['session_date'] ?? '' ) ) );
 			if ( $show_source ) {
 				/*
 				 * The stored source is not just the origin: the capture

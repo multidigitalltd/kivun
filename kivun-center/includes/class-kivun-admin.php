@@ -152,6 +152,21 @@ class Kivun_Admin {
 				</td>
 			</tr>
 			<tr>
+				<th><?php esc_html_e( 'מועדי הסדנה', 'kivun' ); ?></th>
+				<td>
+					<?php
+					// Without a script: the dates there are and two empty
+					// ones. More than that is a save away — each save adds
+					// two more empty boxes.
+					$kivun_dates = kivun_session_clean_dates( get_post_meta( $post->ID, '_kivun_session_dates', true ) );
+					foreach ( array_merge( $kivun_dates, array( '', '' ) ) as $kivun_day ) :
+						?>
+						<input type="date" name="_kivun_session_dates[]" value="<?php echo esc_attr( $kivun_day ); ?>" aria-label="<?php esc_attr_e( 'מועד', 'kivun' ); ?>">
+					<?php endforeach; ?>
+					<p class="description"><?php esc_html_e( 'לסדנה קבועה שרצה כמה פעמים: ההרשמה פתוחה תמיד למועד הקרוב, וביום שאחריו עוברת לבא בתור. כשיש מועדים, הם קובעים ולא תאריך התוקף. למחיקת מועד — מרוקנים אותו.', 'kivun' ); ?></p>
+				</td>
+			</tr>
+			<tr>
 				<th><?php esc_html_e( 'המחזור הבא נפתח ב־', 'kivun' ); ?></th>
 				<td>
 					<input type="date" name="_kivun_session_next_open" value="<?php echo esc_attr( $f( '_kivun_session_next_open' ) ); ?>">
@@ -1407,9 +1422,14 @@ class Kivun_Admin {
 			) as $key => $type ) {
 				self::save_field( $post_id, $key, $type );
 			}
-			// The next-cycle date belongs to a recurring workshop only.
+			// The workshop's dates: a list, which save_field() does not read.
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized per value, then kept only if a real date.
+			$kivun_dates = (array) wp_unslash( $_POST['_kivun_session_dates'] ?? array() );
+			update_post_meta( $post_id, '_kivun_session_dates', kivun_session_clean_dates( array_map( 'sanitize_text_field', $kivun_dates ) ) );
+			// The next-cycle date and the dates belong to a recurring workshop only.
 			if ( '1' !== (string) get_post_meta( $post_id, '_kivun_session_recurring', true ) ) {
 				update_post_meta( $post_id, '_kivun_session_next_open', '' );
+				update_post_meta( $post_id, '_kivun_session_dates', array() );
 			}
 		}
 
