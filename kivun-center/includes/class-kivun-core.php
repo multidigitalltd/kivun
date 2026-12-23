@@ -33,7 +33,6 @@ class Kivun_Core {
 		Kivun_Admin::init();
 		Kivun_Admin_Settings::init();
 		Kivun_WooCommerce::init();
-		Kivun_Notifications::init();
 		Kivun_Export::init();
 		Kivun_Cron::init();
 		Kivun_Accessibility::init();
@@ -118,7 +117,6 @@ class Kivun_Core {
 			'class-kivun-landing',
 			'class-kivun-mailer',
 			'class-kivun-woocommerce',
-			'class-kivun-notifications',
 			'class-kivun-export',
 			'class-kivun-cron',
 			'class-kivun-admin',

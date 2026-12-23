@@ -24,7 +24,6 @@ class Kivun_Shortcodes {
 			'kivun_course_register'    => 'render_course_register',
 			'kivun_course_id'          => 'render_course_id',
 			'kivun_post_id'            => 'render_post_id',
-			'kivun_session_status'     => 'render_session_status',
 			'kivun_event_register'     => 'render_event_register',
 			'kivun_course_interest'    => 'render_course_interest',
 			'kivun_lead_form'          => 'render_lead_form',
@@ -490,73 +489,6 @@ class Kivun_Shortcodes {
 	}
 
 	/**
-	 * Render a "registration closed" notice for a session whose validity date has
-	 * passed. Outputs nothing while registration is still open (unless an "open"
-	 * message is supplied). Built for Elementor pages — drop it into a Shortcode
-	 * or HTML widget above the form.
-	 *
-	 * Attributes:
-	 *  - id     : Session ID (default: the current/queried session).
-	 *  - closed : Message shown when registration is closed.
-	 *  - open   : Optional message shown while registration is open (default: none).
-	 *
-	 * @param mixed $atts Shortcode attributes.
-	 * @return string Rendered HTML, or empty string.
-	 */
-	public static function render_session_status( $atts ): string {
-		$atts = shortcode_atts(
-			array(
-				'id'     => 0,
-				'closed' => '',
-				'open'   => '',
-			),
-			(array) $atts,
-			'kivun_session_status'
-		);
-
-		$types = array( 'kivun_session', 'kivun_event' );
-
-		$id = absint( $atts['id'] );
-		if ( ! $id ) {
-			$id = (int) get_the_ID();
-			if ( ! in_array( get_post_type( $id ), $types, true ) ) {
-				$queried = get_queried_object_id();
-				if ( $queried && in_array( get_post_type( $queried ), $types, true ) ) {
-					$id = (int) $queried;
-				}
-			}
-		}
-
-		$post_type = get_post_type( $id );
-		if ( ! in_array( $post_type, $types, true ) ) {
-			return '';
-		}
-
-		$is_event = ( 'kivun_event' === $post_type );
-		$is_open  = $is_event ? kivun_event_registration_open( $id ) : kivun_session_registration_open( $id );
-
-		if ( $is_open ) {
-			return '' !== trim( (string) $atts['open'] )
-				? '<div class="kivun-session-status kivun-session-status--open" role="status">' . esc_html( $atts['open'] ) . '</div>'
-				: '';
-		}
-
-		$closed = trim( (string) $atts['closed'] );
-		if ( '' === $closed ) {
-			$closed = $is_event
-				? __( 'ההרשמה לאירוע נסגרה — האירוע כבר התקיים.', 'kivun' )
-				: __( 'המחזור הנוכחי נסגר — הרשמו עכשיו ונעדכן אתכם כשייפתח המחזור הבא.', 'kivun' );
-		}
-
-		$icon = '<svg class="kivun-session-status__icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm1-13h-2v6l5 3 1-1.7-4-2.3V7Z"/></svg>';
-
-		return '<div class="kivun-session-status kivun-session-status--closed" role="status">'
-			. $icon
-			. '<span>' . esc_html( $closed ) . '</span>'
-			. '</div>';
-	}
-
-	/**
 	 * Render the event registration area: a closed notice after the event, a
 	 * button to an external system, or a built-in form (saved to the leads table
 	 * with source/UTM) — per the event's "אופן ההרשמה" setting.
@@ -635,14 +567,14 @@ class Kivun_Shortcodes {
 	// ── Employer register ─────────────────────────────────────────────────────
 
 	/**
-	 * Render the employer registration form.
+	 * Self-registration is closed (2.69.1): publisher accounts are opened by
+	 * the jobs-board manager. The tag stays registered so a page that still
+	 * carries it says so, rather than printing the shortcode as text.
 	 *
 	 * @return string Rendered HTML markup.
 	 */
 	public static function render_employer_register(): string {
-		ob_start();
-		kivun_get_template( 'employer/register-form.php' );
-		return ob_get_clean();
+		return '<p class="kivun-notice">' . esc_html__( 'חשבונות מעסיקים נפתחים על ידי צוות מרכז כיוון. לפרסום משרה יש לפנות למרכז.', 'kivun' ) . '</p>';
 	}
 
 	// ── Employer dashboard ────────────────────────────────────────────────────

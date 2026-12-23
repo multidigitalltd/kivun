@@ -873,6 +873,23 @@ function get_posts( array $args = array() ): array {
 }
 
 /**
+ * A random password, as core's (letters and digits only here).
+ *
+ * @param int  $length        How long.
+ * @param bool $special_chars Unused: the stand-in never adds them.
+ * @return string
+ */
+function wp_generate_password( int $length = 12, bool $special_chars = true ): string {
+	unset( $special_chars );
+	$chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+	$out   = '';
+	for ( $i = 0; $i < $length; $i++ ) {
+		$out .= $chars[ random_int( 0, strlen( $chars ) - 1 ) ];
+	}
+	return $out;
+}
+
+/**
  * A fresh UUID, as core's.
  *
  * @return string

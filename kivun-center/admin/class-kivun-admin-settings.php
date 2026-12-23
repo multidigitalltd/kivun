@@ -286,7 +286,6 @@ class Kivun_Admin_Settings {
 				'terms_url'                  => esc_url_raw( wp_unslash( $_POST['terms_url'] ?? '' ) ),
 				'allow_cv_upload'            => ! empty( $_POST['allow_cv_upload'] ),
 				'cv_max_size_mb'             => absint( $_POST['cv_max_size_mb'] ?? 5 ),
-				'webhook_url'                => esc_url_raw( wp_unslash( $_POST['webhook_url'] ?? '' ) ),
 				'forms_router_email'         => sanitize_email( wp_unslash( $_POST['forms_router_email'] ?? '' ) ),
 				'forms_router_webhook'       => esc_url_raw( wp_unslash( $_POST['forms_router_webhook'] ?? '' ) ),
 				'lead_webhook_url'           => trim( esc_url_raw( wp_unslash( $_POST['lead_webhook_url'] ?? '' ), array( 'https', 'http' ) ) ),
@@ -560,16 +559,6 @@ class Kivun_Admin_Settings {
 					</td>
 				</tr>
 				<tr>
-					<th scope="row"><?php esc_html_e( 'Webhook URL (n8n / Zapier / Make)', 'kivun' ); ?></th>
-					<td>
-						<input type="url" name="webhook_url" value="<?php echo esc_attr( $o( 'webhook_url' ) ); ?>" class="large-text" placeholder="https://...">
-						<p class="description">
-							<?php esc_html_e( 'POST (JSON) יישלח לכתובת זו בכל ליד, הרשמה או מועמדות חדשה.', 'kivun' ); ?><br>
-							<?php esc_html_e( 'משדות: event, post_id, post_title, name, email, phone, message, timestamp.', 'kivun' ); ?>
-						</p>
-					</td>
-				</tr>
-				<tr>
 					<th colspan="2" style="padding-top:20px"><h2 style="margin:0"><?php esc_html_e( 'שליחת כל הלידים למערכת הניהול', 'kivun' ); ?></h2>
 					<p class="description" style="font-weight:400"><?php esc_html_e( 'כל ליד שנקלט באתר — הרשמה, מתעניין/ת, דף נחיתה, סדנה, אירוע, טופס Elementor, שאלון הולנד (בלי ת"ז ותשובות) והגשת מועמדות למשרה — נשלח לכתובת הזו בפורמט JSON: name, phone, email, city, form, subject, message, source, utm_source, utm_medium, utm_campaign, ושדות נוספים לכרטיס הפונה. השליחה רצה אחרי שהגולש כבר קיבל תשובה, וכישלון רגעי נשלח שוב אוטומטית.', 'kivun' ); ?></p></th>
 				</tr>
@@ -627,7 +616,8 @@ class Kivun_Admin_Settings {
 							var esc = function ( t ) {
 								var d = document.createElement( 'div' );
 								d.textContent = String( t == null ? '' : t );
-								return d.innerHTML;
+								// innerHTML leaves quotes alone; these go into attributes too.
+								return d.innerHTML.replace( /"/g, '&quot;' ).replace( /'/g, '&#39;' );
 							};
 
 							btn.addEventListener( 'click', function () {
@@ -902,7 +892,8 @@ class Kivun_Admin_Settings {
 							var esc = function ( t ) {
 								var d = document.createElement( 'div' );
 								d.textContent = String( t == null ? '' : t );
-								return d.innerHTML;
+								// innerHTML leaves quotes alone; these go into attributes too.
+								return d.innerHTML.replace( /"/g, '&quot;' ).replace( /'/g, '&#39;' );
 							};
 
 							var call = function ( btn, body, done ) {
@@ -1103,7 +1094,8 @@ class Kivun_Admin_Settings {
 							var esc = function ( t ) {
 								var d = document.createElement( 'div' );
 								d.textContent = String( t == null ? '' : t );
-								return d.innerHTML;
+								// innerHTML leaves quotes alone; these go into attributes too.
+								return d.innerHTML.replace( /"/g, '&quot;' ).replace( /'/g, '&#39;' );
 							};
 
 							btn.addEventListener( 'click', function () {

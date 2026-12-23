@@ -23,8 +23,9 @@ class Kivun_Employer {
 		add_action( 'wp_ajax_kivun_delete_job', array( __CLASS__, 'ajax_delete_job' ) );
 		add_action( 'wp_ajax_kivun_update_job', array( __CLASS__, 'ajax_update_job' ) );
 		add_action( 'wp_ajax_kivun_renew_job', array( __CLASS__, 'ajax_renew_job' ) );
-		add_action( 'wp_ajax_kivun_register_employer', array( __CLASS__, 'ajax_register_employer' ) );
-		add_action( 'wp_ajax_nopriv_kivun_register_employer', array( __CLASS__, 'ajax_register_employer' ) );
+		// No self-registration: publisher accounts are opened by the board's
+		// manager (kivun_create_employer below). An open sign-up let anyone
+		// publish a job at once and receive every applicant's CV.
 
 		// Jobs-board manager: create and manage publishers on their behalf.
 		add_action( 'wp_ajax_kivun_create_employer', array( __CLASS__, 'ajax_create_employer' ) );
@@ -193,6 +194,9 @@ class Kivun_Employer {
 		if ( ! check_ajax_referer( 'kivun_nonce', 'nonce', false ) ) {
 			wp_send_json_error( array( 'message' => __( 'פג תוקף העמוד. רעננו את הדף ונסו שוב.', 'kivun' ) ), 403 );
 		}
+
+		// A disabled publisher is out like in every other job action.
+		self::require_employer();
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified above.
 		$job_id = absint( wp_unslash( $_POST['job_id'] ?? 0 ) );
@@ -555,74 +559,6 @@ class Kivun_Employer {
 		wp_delete_post( $job_id, true );
 
 		wp_send_json_success( array( 'message' => __( 'המשרה נמחקה.', 'kivun' ) ) );
-	}
-
-	// ── Employer self-registration ────────────────────────────────────────────.
-
-	/**
-	 * Register a new employer account from the public form.
-	 *
-	 * @return void
-	 */
-	public static function ajax_register_employer(): void {
-		check_ajax_referer( 'kivun_nonce', 'nonce' );
-
-		if ( is_user_logged_in() ) {
-			wp_send_json_error( array( 'message' => __( 'כבר מחובר/ת.', 'kivun' ) ) );
-		}
-
-		$name     = sanitize_text_field( wp_unslash( $_POST['display_name'] ?? '' ) );
-		$company  = sanitize_text_field( wp_unslash( $_POST['company'] ?? '' ) );
-		$email    = sanitize_email( wp_unslash( $_POST['email'] ?? '' ) );
-		$phone    = sanitize_text_field( wp_unslash( $_POST['phone'] ?? '' ) );
-		$password = isset( $_POST['password'] ) ? (string) wp_unslash( $_POST['password'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Password is verified by wp_create_user, not stored as text.
-
-		if ( ! $name || ! $company || ! is_email( $email ) || strlen( $password ) < 8 ) {
-			wp_send_json_error( array( 'message' => __( 'נא למלא את כל השדות הנדרשים (סיסמה לפחות 8 תווים).', 'kivun' ) ) );
-		}
-
-		if ( email_exists( $email ) ) {
-			wp_send_json_error( array( 'message' => __( 'האימייל כבר רשום במערכת. נסה להתחבר.', 'kivun' ) ) );
-		}
-
-		$username = self::unique_username( $name );
-
-		$user_id = wp_create_user( $username, $password, $email );
-		if ( is_wp_error( $user_id ) ) {
-			wp_send_json_error( array( 'message' => $user_id->get_error_message() ) );
-		}
-
-		$user = new WP_User( $user_id );
-		$user->set_role( 'kivun_employer' );
-
-		wp_update_user(
-			array(
-				'ID'           => $user_id,
-				'display_name' => $name,
-			)
-		);
-		update_user_meta( $user_id, '_kivun_company', $company );
-		update_user_meta( $user_id, '_kivun_phone', $phone );
-
-		// Welcome email.
-		$site = get_bloginfo( 'name' );
-		Kivun_Mailer::send(
-			$email,
-			sprintf( 'ברוך הבא ל%s כמעסיק', $site ),
-			sprintf(
-				'<p>שלום %s,</p>
-				<p>חשבון המעסיק שלך נוצר בהצלחה.</p>
-				<p>כעת תוכל/י להתחבר ולפרסם משרות.<br>
-				שם משתמש: %s</p>
-				<p>בברכה, %s</p>',
-				esc_html( $name ),
-				esc_html( $email ),
-				esc_html( $site )
-			),
-			__( 'ברוכים הבאים', 'kivun' )
-		);
-
-		wp_send_json_success( array( 'message' => __( 'החשבון נוצר! כעת תוכל/י להתחבר ולפרסם משרות.', 'kivun' ) ) );
 	}
 
 	// ── Manager: create a publisher on their behalf ──────────────────────────.

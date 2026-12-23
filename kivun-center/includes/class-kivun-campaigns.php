@@ -36,14 +36,14 @@ class Kivun_Campaigns {
 	}
 
 	/**
-	 * Who may build and see campaigns. Campaign data is marketing reporting
-	 * rather than personal data, but it sits beside the leads, so it follows
-	 * the same bar as the leads CRM.
+	 * Who may build and see campaigns: editors and administrators. Not a
+	 * leads-only reader — a campaign link decides where every printed short
+	 * link goes.
 	 *
 	 * @return bool
 	 */
 	public static function can_manage(): bool {
-		return Kivun_Content_Creator::can_manage_leads();
+		return Kivun_Content_Creator::can_manage_marketing();
 	}
 
 	/**

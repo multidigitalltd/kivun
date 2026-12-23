@@ -557,4 +557,27 @@ final class LeadWebhookTest extends TestCase {
 		$this->assertStringContainsString( "'lead_webhook_source'        => sanitize_text_field(", $settings );
 		$this->assertMatchesRegularExpression( '/<input type="password" name="lead_webhook_url" .*? autocomplete="off"/', $settings );
 	}
+
+	/**
+	 * The older, generic webhook ("Webhook URL (n8n / Zapier / Make)") is
+	 * gone, at the client's request (2.69.1): one address on the settings
+	 * page that leads are sent to, so there is no second box to paste the
+	 * management system's address into by mistake — where it would have
+	 * gone out in another shape, unacknowledged and never retried.
+	 *
+	 * @return void
+	 */
+	public function test_the_old_webhook_is_gone(): void {
+		$this->assertFileDoesNotExist( KIVUN_DIR . 'includes/class-kivun-notifications.php' );
+		$this->assertFalse( class_exists( 'Kivun_Notifications', false ) );
+
+		$core = (string) file_get_contents( KIVUN_DIR . 'includes/class-kivun-core.php' );
+		$this->assertStringNotContainsString( 'Kivun_Notifications', $core );
+		$this->assertStringNotContainsString( 'class-kivun-notifications', $core );
+
+		$settings = (string) file_get_contents( KIVUN_DIR . 'admin/class-kivun-admin-settings.php' );
+		$this->assertStringNotContainsString( 'name="webhook_url"', $settings );
+		$this->assertStringNotContainsString( "'webhook_url'", $settings );
+		$this->assertStringNotContainsString( 'n8n / Zapier / Make', $settings );
+	}
 }

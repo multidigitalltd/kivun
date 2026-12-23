@@ -67,13 +67,15 @@ class Kivun_Phones {
 	}
 
 	/**
-	 * Who may manage number tracking — the same bar as the leads CRM, since
-	 * calls are the offline half of the same reporting.
+	 * Who may manage number tracking — the same bar as campaigns, since
+	 * calls are the offline half of the same reporting. Not a leads-only
+	 * reader: the call log holds callers' numbers, and the screen holds the
+	 * switchboard's address.
 	 *
 	 * @return bool
 	 */
 	public static function can_manage(): bool {
-		return Kivun_Content_Creator::can_manage_leads();
+		return Kivun_Content_Creator::can_manage_marketing();
 	}
 
 	/**

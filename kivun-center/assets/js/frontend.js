@@ -393,16 +393,6 @@
 		loadJobs();
 	});
 
-	// ── Apply form toggle ────────────────────────────────────────────────────────
-	document.addEventListener('click', function (e) {
-		var toggle = e.target.closest('.kivun-apply-toggle');
-		if (!toggle) { return; }
-		var target = document.getElementById(toggle.dataset.target);
-		if (target) {
-			target.hidden = !target.hidden;
-		}
-	});
-
 	// ── Generic AJAX form submit (URL-encoded) ───────────────────────────────────
 	function handleFormSubmit(form, action, onSuccess) {
 		// Flush any TinyMCE (WYSIWYG) editors into their textareas first.
@@ -526,15 +516,6 @@
 		if (form.matches('.kivun-lead-form')) {
 			e.preventDefault();
 			handleFormSubmit(form, 'kivun_submit_lead', function (res, theForm) {
-				replaceWithSuccess(theForm, res.data.message);
-			});
-			return;
-		}
-
-		// Employer self-registration.
-		if (form.matches('.kivun-employer-reg-form')) {
-			e.preventDefault();
-			handleFormSubmit(form, 'kivun_register_employer', function (res, theForm) {
 				replaceWithSuccess(theForm, res.data.message);
 			});
 			return;
@@ -1189,15 +1170,15 @@
 		// "<p>" rather than removing it.
 		var text = el.value || '';
 		var previous;
-		var tmp = document.createElement('div');
 
 		for (var pass = 0; pass < 3 && text !== previous; pass++) {
 			previous = text;
 			// A break separates words; removing it with the rest of the markup
 			// would run the words either side together.
 			text = text.replace(/<br\s*\/?>|<\/p>|<\/div>|<\/li>/gi, ' ');
-			tmp.innerHTML = text;
-			text = tmp.textContent || '';
+			// DOMParser, not innerHTML: an <img onerror> decoded out of a title
+			// would run in a detached div, and never runs in a parsed document.
+			text = new DOMParser().parseFromString(text, 'text/html').body.textContent || '';
 		}
 
 		return text.replace(/\s+/g, ' ').trim();

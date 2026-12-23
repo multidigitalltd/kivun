@@ -138,7 +138,7 @@ final class AgencyLeadsReadTest extends TestCase {
 	 * @return void
 	 */
 	public function test_staff_still_get_the_controls(): void {
-		kivun_test_set_caps( array( 'edit_posts' ) );
+		kivun_test_set_caps( array( 'edit_posts', 'edit_others_posts' ) );
 
 		$this->assertStringContainsString( '<select', Kivun_Admin::status_select( 'registrations', 7, 'closed', array( 'closed' => 'נסגר ✓' ) ) );
 		$this->assertStringContainsString( '<textarea', Kivun_Admin::notes_input( 'registrations', 7, '' ) );

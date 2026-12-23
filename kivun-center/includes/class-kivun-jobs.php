@@ -888,8 +888,9 @@ class Kivun_Jobs {
 		$upload = wp_handle_upload(
 			$file,
 			array(
-				'test_form' => false,
-				'mimes'     => $allowed,
+				'test_form'                => false,
+				'mimes'                    => $allowed,
+				'unique_filename_callback' => array( __CLASS__, 'cv_file_name' ),
 			)
 		);
 		remove_filter( 'upload_dir', array( __CLASS__, 'cv_upload_dir' ) );
@@ -899,6 +900,24 @@ class Kivun_Jobs {
 		}
 
 		return $upload['file'];
+	}
+
+	/**
+	 * Name a stored CV so it cannot be guessed. The folder is closed to the web
+	 * by .htaccess, but a server that ignores the file (Nginx in front, a CDN
+	 * rule) would serve "cv.pdf" to anyone who asks; a random prefix keeps the
+	 * applicant's own name readable in the download and the mail.
+	 *
+	 * @param string $dir  The upload directory.
+	 * @param string $name The sanitised file name, with its extension.
+	 * @return string
+	 */
+	public static function cv_file_name( string $dir, string $name ): string {
+		do {
+			$file = strtolower( wp_generate_password( 16, false ) ) . '-' . $name;
+		} while ( file_exists( trailingslashit( $dir ) . $file ) );
+
+		return $file;
 	}
 
 	/**
