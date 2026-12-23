@@ -1153,6 +1153,15 @@ class Kivun_Content_Creator {
 		}
 
 		$status = self::collect_status();
+		// Publishing needs publish_posts, as in WordPress itself: without it the
+		// content waits for review instead of going live.
+		if ( 'draft' !== $status['status'] && ! current_user_can( 'publish_posts' ) ) {
+			$status = array(
+				'status'       => 'pending',
+				'postdate'     => '',
+				'postdate_gmt' => '',
+			);
+		}
 
 		$s = array(
 			'title'    => $title,
@@ -1180,6 +1189,14 @@ class Kivun_Content_Creator {
 		$group   = isset( $_POST['group'] ) ? sanitize_text_field( wp_unslash( $_POST['group'] ) ) : '';
 		if ( '' === trim( $group ) ) {
 			$group = wp_generate_uuid4();
+		}
+		// The group comes from the request, so every post already in it must be
+		// one this user may edit. Otherwise an author could overwrite someone
+		// else's live page — and the address its leads are mailed to.
+		foreach ( self::group_posts( $group ) as $existing_id ) {
+			if ( ! current_user_can( 'edit_post', $existing_id ) ) {
+				return new \WP_Error( 'kivun_cannot_edit', __( 'אין לך הרשאה לערוך את התוכן הזה.', 'kivun' ) );
+			}
 		}
 		$thumb_id = self::resolve_thumbnail();
 		$share_id = self::resolve_image( 'share_image_file', 'share_image_id' );
@@ -1497,7 +1514,7 @@ class Kivun_Content_Creator {
 	 */
 	private static function resolve_image( string $file_field, string $id_field ): int {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified by the caller.
-		if ( ! empty( $_FILES[ $file_field ]['name'] ) ) {
+		if ( ! empty( $_FILES[ $file_field ]['name'] ) && current_user_can( 'upload_files' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/image.php';
 			require_once ABSPATH . 'wp-admin/includes/file.php';
 			require_once ABSPATH . 'wp-admin/includes/media.php';
@@ -1641,6 +1658,22 @@ class Kivun_Content_Creator {
 		}
 		// phpcs:ignore WordPress.WP.Capabilities.Unknown -- Custom plugin capability.
 		return current_user_can( 'kivun_view_leads' );
+	}
+
+	/**
+	 * Whether the current user may run campaigns, short links, numbers,
+	 * publishers and newspapers.
+	 *
+	 * Narrower than can_manage_leads(): a person invited to read the leads
+	 * ("צפייה בלידים") is promised the leads table and nothing else — no
+	 * content, no campaigns. The console hid those tabs from them, but the
+	 * handlers behind the tabs asked can_manage_leads(), so a request sent by
+	 * hand could re-point every short link already in print.
+	 *
+	 * @return bool
+	 */
+	public static function can_manage_marketing(): bool {
+		return current_user_can( 'edit_others_posts' ) || current_user_can( 'manage_options' );
 	}
 
 	/**
@@ -1878,6 +1911,11 @@ class Kivun_Content_Creator {
 
 		if ( ! $ids ) {
 			wp_send_json_error( array( 'message' => __( 'התוכן לא נמצא.', 'kivun' ) ), 404 );
+		}
+		foreach ( array_map( 'absint', (array) $ids ) as $id ) {
+			if ( ! current_user_can( 'edit_post', $id ) ) {
+				wp_send_json_error( array( 'message' => __( 'אין לך הרשאה לערוך את התוכן הזה.', 'kivun' ) ), 403 );
+			}
 		}
 
 		foreach ( array_map( 'absint', (array) $ids ) as $id ) {
@@ -3041,7 +3079,9 @@ class Kivun_Content_Creator {
 		$redirect = remove_query_arg( array( 'kivun_group', 'kivun_saved', 'kivun_cc_error', 'kivun_deleted' ), $redirect );
 
 		$new_group = '';
-		if ( $post_id && in_array( get_post_type( $post_id ), array_values( self::type_map() ), true ) ) {
+		// Copying a post reads all of it, private drafts included, so it needs
+		// the right to edit that post — as the wp-admin duplicate already asks.
+		if ( $post_id && in_array( get_post_type( $post_id ), array_values( self::type_map() ), true ) && current_user_can( 'edit_post', $post_id ) ) {
 			$group = wp_generate_uuid4();
 			if ( self::clone_post( $post_id, $group ) ) {
 				$new_group = $group;

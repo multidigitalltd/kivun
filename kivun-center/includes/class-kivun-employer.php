@@ -194,6 +194,9 @@ class Kivun_Employer {
 			wp_send_json_error( array( 'message' => __( 'פג תוקף העמוד. רעננו את הדף ונסו שוב.', 'kivun' ) ), 403 );
 		}
 
+		// A disabled publisher is out like in every other job action.
+		self::require_employer();
+
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified above.
 		$job_id = absint( wp_unslash( $_POST['job_id'] ?? 0 ) );
 		self::verify_job_owner( $job_id );

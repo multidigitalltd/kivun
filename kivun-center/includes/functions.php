@@ -359,16 +359,6 @@ function kivun_get_field( int $post_id, string $field ): string {
 }
 
 /**
- * Unified "short description" for any Kivun content type.
- *
- * @param int $post_id The post ID.
- * @return string The short description (may contain HTML).
- */
-function kivun_get_short( int $post_id ): string {
-	return kivun_get_field( $post_id, 'short' );
-}
-
-/**
  * Inline SVG icon set for the management console and the jobs board.
  *
  * Emoji render in the OS colour palette, which fights the brand colours and

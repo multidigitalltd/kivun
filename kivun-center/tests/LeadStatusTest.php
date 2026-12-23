@@ -37,7 +37,7 @@ final class LeadStatusTest extends TestCase {
 
 		// These hold the control staff are given. Whoever may not write to
 		// the row is shown the answer without it, which has tests of its own.
-		kivun_test_set_caps( array( 'edit_posts' ) );
+		kivun_test_set_caps( array( 'edit_posts', 'edit_others_posts' ) );
 	}
 
 	/**

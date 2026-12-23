@@ -153,20 +153,16 @@ final class MercazJobFieldsTest extends TestCase {
 	}
 
 	/**
-	 * The recommended set is checked the same way but kept apart, so it can be
-	 * reported without refusing the broadcast.
+	 * A field and a removal date are welcome but not required: the client
+	 * posts jobs the centre did not write, and a blocked posting helps nobody.
 	 *
 	 * @return void
 	 */
-	public function test_the_recommended_set_is_separate(): void {
+	public function test_a_field_and_a_removal_date_are_not_required(): void {
 		$body = $this->complete_body();
 		unset( $body['job_cat'], $body['meta']['expires_at'] );
 
 		$this->assertSame( array(), Kivun_Mercaz_Sync::missing_fields( $body ) );
-		$this->assertSame(
-			array( 'תחום', 'תאריך הסרה' ),
-			Kivun_Mercaz_Sync::missing_fields( $body, Kivun_Mercaz_Sync::job_recommended() )
-		);
 	}
 
 	// ── The response's own warnings ───────────────────────────────────────────

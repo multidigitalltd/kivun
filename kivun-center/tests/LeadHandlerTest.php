@@ -31,7 +31,7 @@ final class LeadHandlerTest extends TestCase {
 
 		// These hold the control staff are given. Whoever may not write to
 		// the row is shown who has it without it, which has a test of its own.
-		kivun_test_set_caps( array( 'edit_posts' ) );
+		kivun_test_set_caps( array( 'edit_posts', 'edit_others_posts' ) );
 		Kivun_Test_State::$options['kivun_settings'] = array(
 			'coordinators_male'   => "יהודה, yehudaf@kivun.test = 1\nroim@kivun.test = 1",
 			'coordinators_female' => "dasi@kivun.test = 1\navigaila@kivun.test = 3",
@@ -584,7 +584,12 @@ final class LeadHandlerTest extends TestCase {
 		$this->assertSame( 403, $refused->status );
 		$this->assertSame( array(), Kivun_Test_State::$updates );
 
+		// Publishing a page is not enough either: an author does not see the
+		// leads, so does not set who works one.
 		kivun_test_set_caps( array( 'edit_posts' ) );
+		$this->assertFalse( $this->assign( 42, 'dasi@kivun.test' )->ok );
+
+		kivun_test_set_caps( array( 'edit_posts', 'edit_others_posts' ) );
 		$this->assertTrue( $this->assign( 42, 'dasi@kivun.test' )->ok );
 	}
 

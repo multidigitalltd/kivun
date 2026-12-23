@@ -251,7 +251,7 @@ final class LeadsContractTest extends TestCase {
 	 * @return void
 	 */
 	public function test_an_untouched_lead_reads_new_on_this_screen(): void {
-		kivun_test_set_caps( array( 'edit_posts' ) );
+		kivun_test_set_caps( array( 'edit_posts', 'edit_others_posts' ) );
 		$html = Kivun_Admin::status_select( 'registrations', 7, 'new_lead', Kivun_Admin::reg_statuses(), 'חדש' );
 		$this->assertStringContainsString( "<option value=\"\" selected='selected'>חדש</option>", $html );
 

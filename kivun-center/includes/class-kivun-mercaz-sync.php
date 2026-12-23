@@ -572,20 +572,6 @@ class Kivun_Mercaz_Sync {
 	}
 
 	/**
-	 * The ones the site would like a job to carry. Not refused without them,
-	 * because the client posts jobs the centre did not write and a blocked
-	 * posting helps nobody, but worth saying out loud.
-	 *
-	 * @return array<string,string> Body key => Hebrew label.
-	 */
-	public static function job_recommended(): array {
-		return array(
-			'job_cat'    => __( 'תחום', 'kivun' ),
-			'expires_at' => __( 'תאריך הסרה', 'kivun' ),
-		);
-	}
-
-	/**
 	 * Whether a lookup for this name could not be completed this request.
 	 *
 	 * False once it has been asked and answered, including answered "no

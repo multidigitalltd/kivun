@@ -616,7 +616,8 @@ class Kivun_Admin_Settings {
 							var esc = function ( t ) {
 								var d = document.createElement( 'div' );
 								d.textContent = String( t == null ? '' : t );
-								return d.innerHTML;
+								// innerHTML leaves quotes alone; these go into attributes too.
+								return d.innerHTML.replace( /"/g, '&quot;' ).replace( /'/g, '&#39;' );
 							};
 
 							btn.addEventListener( 'click', function () {
@@ -891,7 +892,8 @@ class Kivun_Admin_Settings {
 							var esc = function ( t ) {
 								var d = document.createElement( 'div' );
 								d.textContent = String( t == null ? '' : t );
-								return d.innerHTML;
+								// innerHTML leaves quotes alone; these go into attributes too.
+								return d.innerHTML.replace( /"/g, '&quot;' ).replace( /'/g, '&#39;' );
 							};
 
 							var call = function ( btn, body, done ) {
@@ -1092,7 +1094,8 @@ class Kivun_Admin_Settings {
 							var esc = function ( t ) {
 								var d = document.createElement( 'div' );
 								d.textContent = String( t == null ? '' : t );
-								return d.innerHTML;
+								// innerHTML leaves quotes alone; these go into attributes too.
+								return d.innerHTML.replace( /"/g, '&quot;' ).replace( /'/g, '&#39;' );
 							};
 
 							btn.addEventListener( 'click', function () {

@@ -23,8 +23,6 @@
 /* Apply the brand font to all front-end Kivun components (form controls do
    not inherit font-family by default, so set it on them explicitly too). */
 .kivun-jobs-wrap,
-.kivun-job-card,
-.kivun-job-single,
 .kivun-employer-dashboard,
 .kivun-my-applications,
 .kivun-apply-wrap,
@@ -38,10 +36,6 @@
 .kivun-jobs-wrap select,
 .kivun-jobs-wrap textarea,
 .kivun-jobs-wrap button,
-.kivun-job-single input,
-.kivun-job-single select,
-.kivun-job-single textarea,
-.kivun-job-single button,
 .kivun-employer-dashboard input,
 .kivun-employer-dashboard select,
 .kivun-employer-dashboard textarea,
@@ -631,45 +625,6 @@
 .kivun-consent-row { display: flex; align-items: flex-start; gap: .5rem; margin: 0 0 1rem; font-size: .85rem; line-height: 1.5; cursor: pointer; }
 .kivun-consent-row input { margin-top: .2rem; flex: none; }
 
-/* ── Landing page (fixed structure) ─────────────────────────────────────── */
-.kivun-landing {
-	font-family: var(--kivun-font);
-	color: var(--kivun-dark);
-	max-width: 920px;
-	margin-inline: auto;
-	padding: 0 1rem 3rem;
-	direction: rtl;
-}
-.kivun-landing__hero { margin: 0 0 1.75rem; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 40px rgba(35,35,35,.10); }
-.kivun-landing__hero-img { display: block; width: 100%; height: auto; }
-.kivun-landing__head { text-align: center; margin: 0 auto 1.75rem; max-width: 760px; }
-.kivun-landing__title { font-size: clamp(1.9rem, 4vw, 2.8rem); font-weight: 800; line-height: 1.15; letter-spacing: -.01em; margin: 0 0 .8rem; color: var(--kivun-dark); }
-.kivun-landing__short { font-size: 1.15rem; line-height: 1.7; color: #4b5563; }
-.kivun-landing__short p { margin: 0 0 .6rem; }
-.kivun-landing__facts {
-	list-style: none; margin: 0 0 2rem; padding: 1.25rem;
-	display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem;
-	background: var(--kivun-card-bg); border: 1px solid #eceef3; border-radius: 16px;
-}
-.kivun-landing__fact { display: flex; flex-direction: column; gap: .2rem; text-align: center; }
-.kivun-landing__fact-label { font-size: .82rem; color: #6b7280; font-weight: 600; }
-.kivun-landing__fact-value { font-size: 1.05rem; font-weight: 700; color: var(--kivun-dark); }
-.kivun-landing__body { font-size: 1.05rem; line-height: 1.85; margin: 0 0 2.5rem; color: #2a2f3a; }
-.kivun-landing__body h2, .kivun-landing__body h3 { color: var(--kivun-dark); margin: 1.6rem 0 .6rem; }
-.kivun-landing__body img { max-width: 100%; height: auto; border-radius: 12px; }
-.kivun-landing__body ul, .kivun-landing__body ol { padding-inline-start: 1.4rem; }
-.kivun-landing__form {
-	max-width: 560px; margin: 0 auto; padding: 1.75rem;
-	background: #fff; border: 1px solid #eceef3; border-radius: 20px;
-	box-shadow: 0 10px 40px rgba(35,35,35,.08);
-}
-.kivun-landing__form .kivun-interest__title { margin-top: 0; font-size: 1.4rem; color: var(--kivun-dark); }
-.kivun-landing__form .kivun-btn--outline {
-	width: 100%; justify-content: center; background: var(--kivun-accent);
-	color: #fff; border-color: var(--kivun-accent); font-size: 1.05rem; padding: .8rem 1.5rem;
-}
-.kivun-landing__form .kivun-btn--outline:hover { background: var(--kivun-dark); border-color: var(--kivun-dark); }
-
 /* ── Personal area — My Applications ────────────────────────────────────── */
 .kivun-my-applications h2 { margin-bottom: 1.25rem; }
 .kivun-my-apps-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
@@ -1072,7 +1027,6 @@ td.kivun-app-contact a { display: block; }
 .kivun-cc-card.kivun-cc-section[data-type="event"] { border: 2px solid var(--kivun-accent); background: var(--cc-surface, #fff); box-shadow: 0 2px 14px rgba(0,0,0,.10); }
 .kivun-cc-card.kivun-cc-section[data-type="event"] .kivun-cc-h3 { color: var(--kivun-accent); display: flex; align-items: center; gap: .4rem; }
 .kivun-cc-h3 { margin: 0 0 .85rem; font-size: 1.05rem; font-weight: 700; color: var(--kivun-accent); }
-.kivun-cc-label { display: block; font-weight: 700; font-size: 1rem; margin-bottom: .5rem; color: var(--kivun-text); }
 .kivun-cc-sub { display: block; font-weight: 600; font-size: .85rem; margin: .75rem 0 .3rem; color: #444; }
 .kivun-cc-req { color: var(--kivun-accent); }
 .kivun-cc-hint { font-size: .8rem; color: var(--kivun-muted); margin: .5rem 0 0; }
@@ -1092,7 +1046,6 @@ td.kivun-app-contact a { display: block; }
 .kivun-cc-btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; background: var(--kivun-accent); color: #fff; border: none; border-radius: 10px; padding: .75rem 1.4rem; font: inherit; font-weight: 700; font-size: 1rem; cursor: pointer; text-decoration: none; transition: filter .15s, transform .1s; }
 .kivun-cc-btn:hover { filter: brightness(.93); color: #fff; }
 .kivun-cc-btn:active { transform: translateY(1px); }
-.kivun-cc-btn--block { width: 100%; margin-top: .5rem; }
 .kivun-cc-btn--sm { padding: .45rem .9rem; font-size: .85rem; }
 .kivun-cc-link { display: inline-block; margin-top: .7rem; color: var(--kivun-muted); font-size: .88rem; text-decoration: underline; }
 
@@ -1100,12 +1053,6 @@ td.kivun-app-contact a { display: block; }
 .kivun-cc-media__preview img { max-width: 100%; border-radius: 10px; display: block; }
 .kivun-cc-file { width: 100%; font: inherit; font-size: .85rem; }
 
-.kivun-cc-groups { margin-top: 2rem; }
-.kivun-cc-groups__list { list-style: none; margin: .5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .6rem; }
-.kivun-cc-groups__item { display: flex; align-items: center; gap: .9rem; padding: .75rem 1rem; background: #fff; border: 1px solid var(--kivun-border); border-radius: 12px; }
-.kivun-cc-groups__title { font-weight: 700; }
-.kivun-cc-groups__types { color: var(--kivun-muted); font-size: .85rem; }
-.kivun-cc-groups__item .kivun-cc-btn { margin-inline-start: auto; }
 
 /* ── Content management console (tabs, library, leads CRM) ───────────────── */
 /*
@@ -1623,7 +1570,6 @@ td.kivun-app-contact a { display: block; }
 	background: var(--cc-brand);
 	color: #fff;
 }
-.kivun-cc-tabicon { font-size: 1rem; line-height: 1; }
 
 /* Themes and page builders sometimes run the console output through wpautop,
    which turns the newlines between block elements into empty <p> tags and
@@ -2179,52 +2125,6 @@ td.kivun-app-contact a { display: block; }
  */
 .kivun-cc-table tbody tr[data-filtered] { display: none !important; }
 
-/* What a row IS, under its title: status first, then each type it was
-   published as. They were two columns of their own before. */
-.kivun-cc-facts { display: flex; flex-wrap: wrap; gap: .2rem .9rem; margin-top: .3rem; }
-.kivun-cc-fact {
-	display: inline-flex;
-	align-items: center;
-	gap: .35rem;
-	font-size: .78rem;
-	font-weight: 600;
-	color: var(--kivun-muted);
-}
-.kivun-cc-fact::before {
-	content: "";
-	width: 6px;
-	height: 6px;
-	flex: 0 0 auto;
-	border-radius: 50%;
-	background: var(--cc-brand);
-}
-.kivun-cc-fact--publish::before { background: var(--cc-note-dot); }
-/* A page with a form of its own, against one on the standard form: the
-   difference is the point of this screen, so it is carried by the chip and
-   not only by the words. */
-.kivun-cc-fact--own {
-	padding: .22rem .7rem;
-	background: var(--cc-chip);
-	border-radius: 999px;
-	color: var(--cc-chip-ink);
-}
-.kivun-cc-fact--plain {
-	padding: .22rem .7rem;
-	background: var(--cc-field);
-	border-radius: 999px;
-}
-.kivun-cc-fact--plain::before { background: var(--kivun-muted); }
-.kivun-cc-fact--draft::before,
-.kivun-cc-fact--pending::before { background: #f0b429; }
-.kivun-cc-fact--private::before,
-.kivun-cc-fact--future::before { background: var(--kivun-muted); }
-
-/* Date, whether it reached מרכז כיוון, and the button that sends it — one
-   cell, stacked. */
-.kivun-cc-when { line-height: 1.5; }
-.kivun-cc-when .kivun-cc-date { display: block; }
-.kivun-cc-when .kivun-mercaz-status { display: block; font-size: .78rem; color: var(--kivun-muted); }
-.kivun-cc-when .kivun-mercaz-status.is-error { color: var(--cc-brand); }
 .kivun-cc-linkbtn {
 	padding: 0;
 	border: 0;
@@ -2388,25 +2288,6 @@ td.kivun-cc-rowactions > form > * {
 .kivun-cc-leadlink { font-weight: 700; }
 .kivun-cc-source { display: block; font-size: .74rem; color: var(--kivun-muted); margin-top: .15rem; }
 .kivun-cc-date { white-space: nowrap; font-size: .8rem; color: var(--kivun-muted); }
-
-/* The row of things you can do to the list, rather than to the filter:
-   who may read it, and taking it away as a file. */
-.kivun-cc-leadbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .6rem; margin-bottom: .9rem; }
-.kivun-cc-leadbar .kivun-stat {
-	padding: .4rem .9rem;
-	background: var(--cc-field, #f7f7f8);
-	border-radius: 999px;
-	font-size: .85rem;
-}
-.kivun-cc-console .kivun-cc-leadbar > .kivun-cc-btn {
-	padding: .6rem 1.2rem;
-	border-radius: 999px;
-	background: var(--cc-shell);
-	border: 0;
-	color: #fff;
-	font-size: .88rem;
-}
-.kivun-cc-console .kivun-cc-leadbar > .kivun-cc-btn:hover { background: #000; color: #fff; filter: none; }
 
 /* The filter, as one card: what you are looking at on one side of its last
    row, and how to change it on the other. */
@@ -2631,10 +2512,6 @@ td.kivun-cc-rowactions > form > * {
 .kivun-cc-console .kivun-cc-btn--ghost:hover { background: var(--cc-tint); color: var(--cc-ink); border-color: var(--kivun-muted); }
 .kivun-cc-console .kivun-cc-btn--danger { background: #fff; color: #dc2626; border: 1px solid #fecaca; }
 .kivun-cc-console .kivun-cc-btn--danger:hover { background: #dc2626; color: #fff; border-color: #dc2626; }
-
-/* The count chip above the leads table is a chip, not a dashboard stat. */
-.kivun-cc-leadbar .kivun-stat { display: inline-flex; align-items: baseline; gap: .35rem; flex: 0 0 auto; }
-.kivun-cc-leadbar .kivun-stat strong { display: inline; font-size: 1rem; margin: 0; color: var(--cc-ink); }
 
 /* ── Publishing wizard (multi-step form) ─────────────────────────────────── */
 /*
@@ -4351,7 +4228,6 @@ td.kivun-cc-rowactions > form > * {
 
 /* Icons — stroke SVGs that inherit the surrounding colour. */
 .kivun-icon { width: 1.05em; height: 1.05em; flex: 0 0 auto; vertical-align: -.15em; }
-.kivun-cc-tabicon { width: 1.15em; height: 1.15em; }
 .kivun-cc-topbar__mark .kivun-icon { width: 22px; height: 22px; }
 .kivun-cc-console .kivun-cc-btn,
 .kivun-employer-dashboard .kivun-btn { display: inline-flex; align-items: center; gap: .4rem; }
@@ -4370,7 +4246,6 @@ td.kivun-cc-rowactions > form > * {
  */
 
 /* Campaign (UTM) builder */
-.kivun-camp-builder { margin-bottom: 1.35rem; }
 .kivun-camp-out { display: flex; gap: .5rem; align-items: center; }
 .kivun-camp-out .kivun-camp-result {
 	flex: 1 1 auto;
@@ -5716,7 +5591,6 @@ body.kivun-ty-open { overflow: hidden; }
 .kivun-cf-row__options { margin-top: .6rem; }
 .kivun-cf-row__options[hidden] { display: none; }
 
-.kivun-cf-save { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .9rem; margin-top: 1rem; }
 .kivun-cf-dirty { color: #92400e; font-size: .85rem; }
 .kivun-cf-dirty[hidden] { display: none; }
 
@@ -5817,8 +5691,6 @@ body.kivun-ty-open { overflow: hidden; }
 .kivun-cc-danger { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-top: 1.25rem; border: 1px solid #fecaca; background: #fef2f2; }
 .kivun-cc-danger__title { color: #b91c1c; font-size: 1rem; }
 .kivun-cc-delete-form { margin: 0; }
-.kivun-cc-groups__actions { margin-inline-start: auto; display: flex; align-items: center; gap: .5rem; }
-.kivun-cc-groups__item .kivun-cc-btn { margin-inline-start: 0; }
 
 /* Front-end content creator — success view links & ghost button. */
 .kivun-cc-note--success { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }

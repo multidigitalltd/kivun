@@ -1,8 +1,7 @@
 <?php
 /**
  * Landing pages — a fixed-structure, registration-only variant of the
- * kivun_workshop post type, with a modern dedicated admin creation form and a
- * built-in single-page layout.
+ * kivun_workshop post type, with a dedicated admin form for editing it.
  *
  * The post type stays `kivun_workshop` (so existing leads and the no-payment
  * registration pipeline keep working); it is relabelled to "דפי נחיתה".
@@ -13,7 +12,7 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Handles the landing-page admin form, saving, and single rendering.
+ * Handles the landing-page admin form and saving.
  */
 class Kivun_Landing {
 
@@ -46,8 +45,6 @@ class Kivun_Landing {
 		// Steer staff to the modern form instead of the default WP editor.
 		add_action( 'load-post-new.php', array( __CLASS__, 'redirect_native_new' ) );
 		add_action( 'load-post.php', array( __CLASS__, 'redirect_native_edit' ) );
-
-		// Render the fixed landing structure on the single page.
 	}
 
 	/**
@@ -486,6 +483,14 @@ class Kivun_Landing {
 		if ( '' === $title ) {
 			wp_die( esc_html__( 'יש להזין כותרת לדף הנחיתה.', 'kivun' ) );
 		}
+		// The id comes from the request: editing someone else's page needs the
+		// right to, and going live needs publish_posts.
+		if ( $landing_id && ! current_user_can( 'edit_post', $landing_id ) ) {
+			wp_die( esc_html__( 'אין לך הרשאה לערוך את דף הנחיתה הזה.', 'kivun' ) );
+		}
+		if ( 'publish' === $status && ! current_user_can( 'publish_posts' ) ) {
+			$status = 'pending';
+		}
 
 		$postarr = array(
 			'post_type'    => self::POST_TYPE,
@@ -570,7 +575,7 @@ class Kivun_Landing {
 	 */
 	private static function handle_thumbnail( int $landing_id ): void {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in handle_save() before this runs.
-		if ( ! empty( $_FILES['thumbnail_file']['name'] ) ) {
+		if ( ! empty( $_FILES['thumbnail_file']['name'] ) && current_user_can( 'upload_files' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/image.php';
 			require_once ABSPATH . 'wp-admin/includes/file.php';
 			require_once ABSPATH . 'wp-admin/includes/media.php';

@@ -72,12 +72,17 @@ class Kivun_Admin {
 		add_meta_box( 'kivun_event_details', 'פרטי אירוע', array( __CLASS__, 'event_meta_box' ), 'kivun_event', 'normal', 'high' );
 		add_meta_box( 'kivun_job_details', 'פרטי משרה', array( __CLASS__, 'job_meta_box' ), 'kivun_job', 'normal', 'high' );
 
-		// CRM metaboxes.
-		add_meta_box( 'kivun_course_leads', 'הרשמות ולידים', array( __CLASS__, 'registrations_metabox' ), 'kivun_course', 'normal', 'default' );
-		add_meta_box( 'kivun_workshop_leads', 'הרשמות לסדנה', array( __CLASS__, 'registrations_metabox' ), 'kivun_workshop', 'normal', 'default' );
-		add_meta_box( 'kivun_session_leads', 'הרשמות לסדנה', array( __CLASS__, 'registrations_metabox' ), 'kivun_session', 'normal', 'default' );
-		add_meta_box( 'kivun_event_leads', 'הרשמות לאירוע', array( __CLASS__, 'registrations_metabox' ), 'kivun_event', 'normal', 'default' );
-		add_meta_box( 'kivun_job_apps', 'מועמדויות וקו"ח', array( __CLASS__, 'applications_metabox' ), 'kivun_job', 'normal', 'default' );
+		// CRM metaboxes: the people who signed up, so only for those who may
+		// read the leads — an author editing their own course does not.
+		if ( Kivun_Content_Creator::can_manage_leads() ) {
+			add_meta_box( 'kivun_course_leads', 'הרשמות ולידים', array( __CLASS__, 'registrations_metabox' ), 'kivun_course', 'normal', 'default' );
+			add_meta_box( 'kivun_workshop_leads', 'הרשמות לסדנה', array( __CLASS__, 'registrations_metabox' ), 'kivun_workshop', 'normal', 'default' );
+			add_meta_box( 'kivun_session_leads', 'הרשמות לסדנה', array( __CLASS__, 'registrations_metabox' ), 'kivun_session', 'normal', 'default' );
+			add_meta_box( 'kivun_event_leads', 'הרשמות לאירוע', array( __CLASS__, 'registrations_metabox' ), 'kivun_event', 'normal', 'default' );
+		}
+		if ( self::may_write_row( 'applications' ) ) {
+			add_meta_box( 'kivun_job_apps', 'מועמדויות וקו"ח', array( __CLASS__, 'applications_metabox' ), 'kivun_job', 'normal', 'default' );
+		}
 	}
 
 	/**
@@ -691,8 +696,13 @@ class Kivun_Admin {
 	 * @return bool
 	 */
 	public static function may_write_row( string $table ): bool {
-		return current_user_can( 'edit_posts' )
-			|| ( 'registrations' === $table && Kivun_Content_Creator::can_manage_leads() );
+		// Writing a lead takes the right to read it: an author who may publish
+		// a page (edit_posts) does not see the leads table, and must not set
+		// the status or the note of a lead they cannot see.
+		if ( 'registrations' === $table ) {
+			return Kivun_Content_Creator::can_manage_leads();
+		}
+		return current_user_can( 'edit_others_posts' ) || Kivun_Employer::can_manage_all();
 	}
 
 	/**
@@ -1683,8 +1693,8 @@ class Kivun_Admin {
 		// same priority, so this runs later to be sure the parent exists.
 		// Each entry is already gated by the can_manage() check around it, and
 		// the page itself refuses anyone who slips past, so the capability here
-		// only has to not contradict that — 'edit_others_posts' did, hiding the
-		// menu from a leads viewer who is allowed on the page.
+		// only has to not contradict that. A leads-only reader is not let in
+		// (can_manage_marketing()): they were promised the leads and nothing else.
 		// Both are screens of their own rather than pages under Settings:
 		// campaigns are created and numbers re-pointed as the advertising
 		// changes, which is routine work, and burying them two levels down made
