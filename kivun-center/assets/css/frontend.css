@@ -26,7 +26,6 @@
 .kivun-employer-dashboard,
 .kivun-my-applications,
 .kivun-apply-wrap,
-.kivun-employer-register,
 .kivun-interest,
 .kivun-ty,
 .kivun-apply-done {
@@ -638,10 +637,6 @@
 .kivun-app-status--hired     { background: #16a34a; color: #fff; }
 .kivun-app-status--rejected  { background: #fee2e2; color: #991b1b; }
 .kivun-muted { color: var(--kivun-muted); font-size: .85rem; }
-
-/* ── Employer register ───────────────────────────────────────────────────── */
-.kivun-employer-register { max-width: 700px; margin: 0 auto; }
-.kivun-employer-register__title { margin-bottom: 1.5rem; }
 
 /* ── Interest / Lead form ────────────────────────────────────────────────── */
 .kivun-interest {

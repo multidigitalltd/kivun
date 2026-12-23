@@ -567,14 +567,14 @@ class Kivun_Shortcodes {
 	// ── Employer register ─────────────────────────────────────────────────────
 
 	/**
-	 * Render the employer registration form.
+	 * Self-registration is closed (2.69.1): publisher accounts are opened by
+	 * the jobs-board manager. The tag stays registered so a page that still
+	 * carries it says so, rather than printing the shortcode as text.
 	 *
 	 * @return string Rendered HTML markup.
 	 */
 	public static function render_employer_register(): string {
-		ob_start();
-		kivun_get_template( 'employer/register-form.php' );
-		return ob_get_clean();
+		return '<p class="kivun-notice">' . esc_html__( 'חשבונות מעסיקים נפתחים על ידי צוות מרכז כיוון. לפרסום משרה יש לפנות למרכז.', 'kivun' ) . '</p>';
 	}
 
 	// ── Employer dashboard ────────────────────────────────────────────────────

@@ -521,15 +521,6 @@
 			return;
 		}
 
-		// Employer self-registration.
-		if (form.matches('.kivun-employer-reg-form')) {
-			e.preventDefault();
-			handleFormSubmit(form, 'kivun_register_employer', function (res, theForm) {
-				replaceWithSuccess(theForm, res.data.message);
-			});
-			return;
-		}
-
 		// Manager — create a publisher on the employer's behalf.
 		if (form.matches('.kivun-create-employer-form')) {
 			e.preventDefault();

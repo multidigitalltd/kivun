@@ -193,6 +193,30 @@ final class SecurityHardeningTest extends TestCase {
 	}
 
 	/**
+	 * Nobody opens an employer account on their own any more. An open sign-up
+	 * published a job at once and mailed every applicant's CV to whoever had
+	 * signed up; accounts are now opened by the jobs-board manager.
+	 *
+	 * @return void
+	 */
+	public function test_there_is_no_self_registration(): void {
+		$employer = (string) file_get_contents( KIVUN_DIR . 'includes/class-kivun-employer.php' );
+		$js       = (string) file_get_contents( KIVUN_DIR . 'assets/js/frontend.js' );
+
+		$this->assertStringNotContainsString( 'kivun_register_employer', $employer );
+		$this->assertStringNotContainsString( 'function ajax_register_employer', $employer );
+		$this->assertStringContainsString( "add_action( 'wp_ajax_kivun_create_employer'", $employer, 'the manager still opens accounts' );
+		$this->assertStringNotContainsString( 'kivun_register_employer', $js );
+		$this->assertFileDoesNotExist( KIVUN_DIR . 'templates/employer/register-form.php' );
+
+		// A page that still carries the shortcode explains, and offers no form.
+		$html = Kivun_Shortcodes::render_employer_register();
+		$this->assertStringContainsString( 'class="kivun-notice"', $html );
+		$this->assertStringNotContainsString( '<form', $html );
+		$this->assertStringNotContainsString( 'password', $html );
+	}
+
+	/**
 	 * A disabled publisher is out of every job action, choosing the job's
 	 * coordinator included.
 	 *
